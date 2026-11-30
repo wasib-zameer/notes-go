@@ -1,0 +1,581 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../config.dart';
+import '../data/app_state.dart';
+import '../theme/ng_theme.dart';
+import '../util/export.dart';
+import '../util/reminders.dart';
+import '../widgets/common.dart';
+import '../widgets/icons.dart';
+import '../widgets/wobbly.dart';
+import 'author_screen.dart';
+import 'pro_screen.dart';
+import 'themes_screen.dart';
+import 'shell.dart';
+import 'trash_screen.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.of(context).padding.bottom;
+    return ListenableBuilder(
+      listenable: AppState.I,
+      builder: (context, _) {
+        final c = NgTheme.colors(context);
+        final s = AppState.I;
+        final p = s.profile;
+        final notes = s.activeNotes;
+        final publicCount = notes.where((n) => n.isPublished).length;
+        final set = s.settings;
+
+        String syncTitle, syncSub;
+        if (!s.connected) {
+          syncTitle = 'You’re offline';
+          syncSub = s.pending > 0
+              ? '${s.pending} changes saved on this phone, waiting to sync'
+              : 'Your notes are saved on this phone';
+        } else if (s.pending > 0) {
+          syncTitle = 'Syncing…';
+          syncSub = 'Sending ${s.pending} ${s.pending == 1 ? 'change' : 'changes'}';
+        } else {
+          syncTitle = 'Everything is synced';
+          syncSub = set.keepOffline ? 'Up to date · ${notes.length} notes on this phone' : 'Up to date';
+        }
+
+        return TabPage(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+              child: HandTitle('Me & settings', size: 32, height: 1),
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(20, 10, 20, 110 + inset),
+                children: [
+                  // Profile card
+                  WobBox(
+                    variant: Wob.b,
+                    rotate: -.5,
+                    padding: const EdgeInsets.all(16),
+                    color: Ng.kraft,
+                    child: Row(children: [
+                      Avatar(name: p?.name ?? '', size: 58, fontSize: 30, bg: Ng.note),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(p?.name ?? '', style: T.hand(context, size: 24, color: Ng.ink, height: 1)),
+                          const SizedBox(height: 2),
+                          Text('@${p?.username ?? ''} · ${notes.length} notes · $publicCount public',
+                              style: T.sans(size: 13, color: Ng.ink)),
+                        ]),
+                      ),
+                      IconBox(
+                        icon: NgIcons.pen.replaceAll('stroke-width="1.8"', 'stroke-width="1.9"'),
+                        label: 'Edit profile',
+                        bg: Ng.note,
+                        iconSize: 18,
+                        iconColor: Ng.ink,
+                        onTap: () => _editProfile(context),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
+                  WobBox(
+                    height: 46,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    borderColor: c.rust,
+                    dashed: true,
+                    alignment: Alignment.center,
+                    onTap: () => Navigator.of(context)
+                        .push(instantRoute(AuthorScreen(username: p?.username ?? ''))),
+                    semanticLabel: 'View my public page',
+                    child: Text(
+                      'View my public page · ${AppState.profileLink(p?.username ?? '')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: T.sans(size: 14, weight: FontWeight.w700, color: c.rust),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  // ignore: prefer_const_constructors
+                  _ProCard(), // rebuilds with Pro state
+                  const SizedBox(height: 18),
+
+                  _section(context, 'Sync & offline', Wob.a, [
+                    _Row(
+                      leading: NgIcon(
+                        s.connected ? NgIcons.cloudOk : NgIcons.cloudOff,
+                        size: 22,
+                        color: c.ink,
+                      ),
+                      title: syncTitle,
+                      sub: syncSub,
+                      bold: true,
+                      trailing: NgButton(
+                        label: 'Sync now',
+                        variant: Wob.b,
+                        height: 38,
+                        fontSize: 13,
+                        weight: FontWeight.w700,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        onTap: () {
+                          s.syncNow();
+                          showToast(context, s.connected ? 'Syncing your notes…' : 'Will sync when you’re back online');
+                        },
+                      ),
+                    ),
+                    _Row(
+                      title: 'Keep all notes on this phone',
+                      sub: 'Read and write without a connection',
+                      trailing: NgSwitch(value: set.keepOffline),
+                      onTap: () {
+                        final next = !set.keepOffline;
+                        s.updateSettings((x) => x.keepOffline = next);
+                        showToast(context, next ? 'All notes saved on this phone' : 'Notes will load from the cloud');
+                      },
+                    ),
+                  ]),
+                  const SizedBox(height: 18),
+
+                  _section(context, 'Look & feel', Wob.b, [
+                    _Row(
+                      leading: WobBox(
+                        variant: Wob.b,
+                        width: 40,
+                        height: 40,
+                        color: const Color(0xFFFFF3C4),
+                        rotate: -4,
+                        alignment: Alignment.center,
+                        child: NgIcon(NgIcons.star, size: 22, color: Ng.ink, fill: Ng.kraft),
+                      ),
+                      title: 'Themes & style',
+                      sub: 'App theme, fonts, note cards, papers and your public page',
+                      bold: true,
+                      trailing: NgIcon(NgIcons.chevron, size: 18, color: c.ink),
+                      onTap: () => Navigator.of(context).push(instantRoute<void>(const ThemesScreen())),
+                    ),
+                    _Row(
+                      title: 'Dark mode',
+                      sub: 'Notes stay on light paper, the desk goes dark',
+                      trailing: NgSwitch(value: s.darkOn),
+                      onTap: () => s.updateSettings((x) => x.dark = !x.dark),
+                    ),
+                    _Row(
+                      title: 'Bigger text & buttons',
+                      sub: 'Use larger sizes across the app',
+                      trailing: NgSwitch(value: set.largeLayout),
+                      onTap: () => s.updateSettings((x) => x.largeLayout = !x.largeLayout),
+                    ),
+                  ]),
+                  const SizedBox(height: 18),
+
+                  _section(context, 'Notes', Wob.a, [
+                    _Row(
+                      title: 'New notes start',
+                      sub: 'Always private until you publish',
+                      trailing: WobBox(
+                        variant: Wob.b,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        color: c.ink,
+                        borderWidth: 0,
+                        child: Text('Private', style: T.sans(size: 13, weight: FontWeight.w700, color: c.paper)),
+                      ),
+                    ),
+                    _Row(
+                      title: 'Note colours',
+                      sub: set.defaultPaper.isEmpty ? 'Each new note gets the next paper' : 'New notes start on your chosen paper',
+                      onTap: () => Navigator.of(context).push(instantRoute<void>(const ThemesScreen())),
+                      trailing: ExcludeSemantics(
+                        child: SizedBox(
+                          width: 18 * 4 - 6 * 3 + 6,
+                          height: 26,
+                          child: Stack(clipBehavior: Clip.none, children: [
+                            for (var i = 0; i < 4; i++)
+                              Positioned(
+                                left: i * 12.0,
+                                top: 2,
+                                child: WobBox(
+                                  variant: i.isEven ? Wob.a : Wob.b,
+                                  width: 18,
+                                  height: 22,
+                                  color: Ng.papers[i + 1].color,
+                                  rotate: const [-6.0, 4.0, -3.0, 5.0][i],
+                                ),
+                              ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                    _Row(
+                      title: 'Trash',
+                      trailing: Text(
+                        '${s.trashedNotes.length} ${s.trashedNotes.length == 1 ? 'note' : 'notes'} · emptied after 30 days',
+                        style: T.sans(size: 13, color: c.pencil),
+                      ),
+                      onTap: () => Navigator.of(context).push(instantRoute(const TrashScreen())),
+                    ),
+                  ]),
+                  const SizedBox(height: 18),
+
+                  const _ReminderSettings(),
+                  const SizedBox(height: 18),
+
+                  _section(context, 'Account', Wob.b, [
+                    _Row(
+                      title: 'Export all notes',
+                      trailing: Text('Markdown · .zip', style: T.sans(size: 13, color: c.pencil)),
+                      onTap: () async {
+                        showToast(context, 'Preparing notesgo-export.zip…');
+                        try {
+                          await exportAll(s.activeNotes);
+                        } catch (_) {
+                          if (context.mounted) showToast(context, 'Couldn’t export right now');
+                        }
+                      },
+                    ),
+                    _Row(
+                      title: 'Signed in with Google',
+                      trailing: Text(
+                        s.user?.email ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.sans(size: 13, color: c.pencil),
+                      ),
+                    ),
+                    if (kDebugMode)
+                      _Row(
+                        title: 'Debug: pretend Pro',
+                        sub: 'Only in debug builds — to test Pro features',
+                        trailing: NgSwitch(value: s.proDebug),
+                        onTap: () => s.setProDebug(!s.proDebug),
+                      ),
+                    _Row(title: 'Log out', onTap: () => s.signOut()),
+                    _Row(
+                      title: 'Delete account',
+                      color: c.danger,
+                      onTap: () => _deleteAccount(context),
+                    ),
+                  ]),
+                  const SizedBox(height: 18),
+                  Text('NotesGo $kAppVersion · made with paper & patience',
+                      textAlign: TextAlign.center, style: T.sans(size: 12, color: c.pencil)),
+                ],
+              ),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+
+  Widget _section(BuildContext context, String title, Wob v, List<Widget> rows) =>
+      settingsSection(context, title, v, rows);
+
+  Future<void> _editProfile(BuildContext context) async {
+    final p = AppState.I.profile;
+    if (p == null) return;
+    final name = TextEditingController(text: p.name);
+    final bio = TextEditingController(text: p.bio);
+    final ok = await showPaperSheet<bool>(context, builder: (ctx) {
+      final c = NgTheme.colors(ctx);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 26),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          HandTitle('Edit profile', size: 28),
+          const SizedBox(height: 6),
+          Text('Shown on your public page at ${AppState.profileLink(p.username)}',
+              style: T.sans(size: 13, color: c.pencil)),
+          const SizedBox(height: 14),
+          NgField(label: 'Your name', controller: name),
+          const SizedBox(height: 12),
+          NgField(
+            label: 'Bio',
+            controller: bio,
+            maxLines: 4,
+            variant: Wob.a,
+            hint: 'Notes on habits, books and small ideas…',
+          ),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(flex: 10, child: NgButton(label: 'Cancel', height: 50, onTap: () => Navigator.pop(ctx, false))),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 13,
+              child: PrimaryButton(
+                label: 'Save',
+                variant: Wob.b,
+                height: 50,
+                shadow: const Offset(3, 3),
+                expand: true,
+                onTap: () => Navigator.pop(ctx, true),
+              ),
+            ),
+          ]),
+        ]),
+      );
+    });
+    if (ok == true) {
+      AppState.I.updateProfile(name: name.text, bio: bio.text);
+      if (context.mounted) showToast(context, 'Profile saved');
+    }
+  }
+
+  Future<void> _deleteAccount(BuildContext context) async {
+    final s = AppState.I;
+    final un = s.username;
+    final ok = await confirmDialog(
+      context,
+      title: 'Delete your account?',
+      body: 'All ${s.notes.length} notes, your public page and every shared link will be removed. '
+          'Export your notes first if you want a copy.',
+      okLabel: 'Delete account',
+      typeToConfirm: un.isEmpty ? null : un,
+    );
+    if (!ok || !context.mounted) return;
+    showToast(context, 'Deleting your account…');
+    final err = await s.deleteAccount();
+    if (err != null && context.mounted) showToast(context, err, duration: const Duration(seconds: 4));
+  }
+}
+
+/// One settings row (min 52pt), optional leading icon, sub-text and trailing.
+class _Row extends StatelessWidget {
+  final String title;
+  final String? sub;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool bold;
+  final Color? color;
+  const _Row({required this.title, this.sub, this.leading, this.trailing, this.onTap, this.bold = false, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = NgTheme.colors(context);
+    final row = Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(children: [
+        if (leading != null) ...[leading!, const SizedBox(width: 12)],
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(title,
+                style: T.sans(
+                    size: 15, weight: bold ? FontWeight.w700 : FontWeight.w500, color: color ?? c.ink)),
+            if (sub != null) Text(sub!, style: T.sans(size: 13, color: c.pencil)),
+          ]),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 12),
+          Flexible(child: Align(alignment: Alignment.centerRight, widthFactor: 1, child: trailing!)),
+        ],
+      ]),
+    );
+    if (onTap == null) return row;
+    return Tap(onTap: onTap, label: title, child: row);
+  }
+}
+
+/// A titled settings card with dashed separators between rows.
+Widget settingsSection(BuildContext context, String title, Wob v, List<Widget> rows) {
+  final c = NgTheme.colors(context);
+
+  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    HandTitle(title, size: 21),
+    const SizedBox(height: 6),
+    WobBox(
+      variant: v,
+      color: c.note,
+      borderColor: c.ink,
+      child: Column(children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) DashedLine(color: c.sand),
+          rows[i],
+        ],
+      ]),
+    ),
+  ]);
+}
+
+/// Reminders: permission status, exact times and the default times used
+/// by "Later today" / "Tomorrow".
+class _ReminderSettings extends StatefulWidget {
+  const _ReminderSettings();
+  @override
+  State<_ReminderSettings> createState() => _ReminderSettingsState();
+}
+
+class _ReminderSettingsState extends State<_ReminderSettings> with WidgetsBindingObserver {
+  bool? allowed;
+  bool exact = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Coming back from the phone's settings screen.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final a = await ReminderService.I.notificationsAllowed();
+    final e = await ReminderService.I.canUseExactTimes();
+    if (mounted) {
+      setState(() {
+        allowed = a;
+        exact = e;
+      });
+    }
+  }
+
+  Future<void> _pickTime(bool morningSlot) async {
+    final s = AppState.I.settings;
+    final initial = morningSlot ? morningTime(s) : eveningTime(s);
+    final t = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: morningSlot ? '“Tomorrow” reminders at' : '“Later today” reminders at',
+    );
+    if (t == null) return;
+    AppState.I.updateSettings((x) {
+      if (morningSlot) {
+        x.morningMin = t.hour * 60 + t.minute;
+      } else {
+        x.eveningMin = t.hour * 60 + t.minute;
+      }
+    });
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = NgTheme.colors(context);
+    final s = AppState.I.settings;
+    final h24 = MediaQuery.of(context).alwaysUse24HourFormat;
+    final phone = ReminderService.supported;
+    final android = phone && Theme.of(context).platform == TargetPlatform.android;
+    return settingsSection(context, 'Reminders', Wob.b, [
+      if (phone)
+        _Row(
+          leading: NgIcon(NgIcons.bell, size: 22, color: c.ink),
+          title: 'Notifications',
+          sub: allowed == null
+              ? 'Checking…'
+              : allowed!
+                  ? 'On — reminders will ring on this phone'
+                  : 'Off — tap to allow reminder notifications',
+          bold: true,
+          onTap: allowed == true
+              ? null
+              : () async {
+                  await ReminderService.I.askPermission();
+                  _refresh();
+                },
+        )
+      else
+        _Row(
+          leading: NgIcon(NgIcons.bell, size: 22, color: c.ink),
+          title: 'Notifications',
+          sub: 'Reminders ring on the NotesGo phone app',
+          bold: true,
+        ),
+      if (android)
+        _Row(
+          title: 'Exact times',
+          sub: exact ? 'Reminders ring right on time' : 'May arrive a few minutes late — tap to allow',
+          trailing: NgSwitch(value: exact),
+          onTap: exact
+              ? null
+              : () async {
+                  await ReminderService.I.askExactTimes();
+                  _refresh();
+                },
+        ),
+      _Row(
+        title: '“Tomorrow” time',
+        sub: 'Used by the quick reminder picks',
+        trailing: Text(clockLabel(s.morningMin ~/ 60, s.morningMin % 60, h24: h24),
+            style: T.sans(size: 14, weight: FontWeight.w700, color: c.rust)),
+        onTap: () => _pickTime(true),
+      ),
+      _Row(
+        title: '“Later today” time',
+        trailing: Text(clockLabel(s.eveningMin ~/ 60, s.eveningMin % 60, h24: h24),
+            style: T.sans(size: 14, weight: FontWeight.w700, color: c.rust)),
+        onTap: () => _pickTime(false),
+      ),
+      if (android)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+          child: Text(
+            'Reminders late on Xiaomi, Oppo, Vivo or Samsung? Turn off battery optimisation for NotesGo in your phone’s settings.',
+            style: T.sans(size: 12, height: 1.45, color: c.pencil),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// "Go Pro" invitation, or a thank-you card for Pro users.
+class _ProCard extends StatelessWidget {
+  const _ProCard();
+  @override
+  Widget build(BuildContext context) {
+    final pro = AppState.I.pro;
+    void open() => Navigator.of(context).push(instantRoute<void>(const ProScreen()));
+    if (pro) {
+      return WobBox(
+        variant: Wob.a,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        color: const Color(0xFFFFF3C4),
+        onTap: open,
+        semanticLabel: 'NotesGo Pro is on',
+        child: Row(children: [
+          NgIcon(NgIcons.star, size: 22, color: Ng.ink, fill: Ng.kraft),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('NotesGo Pro is on — thank you!',
+                style: T.sans(size: 14, weight: FontWeight.w700, color: Ng.ink)),
+          ),
+          NgIcon(NgIcons.chevron, size: 18, color: Ng.ink),
+        ]),
+      );
+    }
+    return WobBox(
+      variant: Wob.a,
+      rotate: .5,
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      color: Ng.rust,
+      borderWidth: 2,
+      shadow: const Offset(3, 4),
+      onTap: open,
+      semanticLabel: 'Get NotesGo Pro',
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Get NotesGo Pro', style: T.hand(context, size: 24, color: Ng.note, height: 1.05)),
+            const SizedBox(height: 3),
+            Text('More papers, templates, checklists, your own page look — and no ads.',
+                style: T.sans(size: 13, height: 1.35, color: const Color(0xFFF6E7D8))),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        NgIcon(NgIcons.star, size: 30, color: Ng.ink, fill: Ng.kraft),
+      ]),
+    );
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "notes": {
+          ".indexOn": [
+            "updatedAt"
+          ]
+        }
+      }
+    },
+    "usernames": {
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))",
+        ".validate": "$name.matches(/^[a-z0-9_]{3,20}$/)"
+      }
+    },
+    "profiles": {
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && root.child('usernames').child($name).val() === auth.uid"
+      }
+    },
+    "publicNotes": {
+      "$name": {
+        "$slug": {
+          ".read": true,
+          ".write": "auth != null && root.child('usernames').child($name).val() === auth.uid"
+        }
+      }
+    },
+    "lockedNotes": {
+      "$name": {
+        "$slug": {
+          ".write": "auth != null && root.child('usernames').child($name).val() === auth.uid",
+          "$key": {
+            ".read": true
+          }
+        }
+      }
+    },
+    "views": {
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && root.child('usernames').child($name).val() === auth.uid",
+        "$slug": {
+          ".write": "newData.isNumber() && ((!data.exists() && newData.val() === 1) || (data.exists() && newData.val() === data.val() + 1))"
+        }
+      }
+    }
+  }
+}

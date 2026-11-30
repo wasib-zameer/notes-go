@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "917970434850",
+    "firebase_url": "https://notesgo-459b4-default-rtdb.firebaseio.com",
+    "project_id": "notesgo-459b4",
+    "storage_bucket": "notesgo-459b4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:917970434850:android:903254e75aeb430a93c37b",
+        "android_client_info": {
+          "package_name": "com.notesgo.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "917970434850-mkchpo09k80bg9gh5op5ubth0prc1qd5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.notesgo.app",
+            "certificate_hash": "02f0d301fb3d7ef0350bcfeb809988dfd790a100"
+          }
+        },
+        {
+          "client_id": "917970434850-57kh0o36cu7q6gsn4f0e85tqsnubke7g.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD12tdtJf5NFo6yfuhVlt3ZACpn-bTd-nQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "917970434850-57kh0o36cu7q6gsn4f0e85tqsnubke7g.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "917970434850-23kv4uq62l6nqu9s5l7qeb1jpvalm8an.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.notesgo.app"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

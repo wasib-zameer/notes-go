@@ -1,0 +1,43 @@
+{
+  "database": {
+    "rules": "database.rules.json"
+  },
+  "hosting": {
+    "site": "notesgo",
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "notesgo-459b4",
+          "appId": "1:917970434850:android:903254e75aeb430a93c37b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "notesgo-459b4",
+          "configurations": {
+            "android": "1:917970434850:android:903254e75aeb430a93c37b",
+            "ios": "1:917970434850:ios:6a1a150b36f7e6b893c37b",
+            "macos": "1:917970434850:ios:6a1a150b36f7e6b893c37b",
+            "web": "1:917970434850:web:73dba932701d7e2e93c37b",
+            "windows": "1:917970434850:web:49f20f652e96e56193c37b"
+          }
+        }
+      }
+    }
+  }
+}

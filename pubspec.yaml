@@ -1,0 +1,48 @@
+name: notes_go
+description: "NotesGo — a handmade notebook for private thoughts and shared notes."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+
+  # Firebase
+  firebase_core: ^4.0.0
+  firebase_auth: ^6.0.0
+  firebase_database: ^12.0.0
+  google_sign_in: ^6.2.2
+
+  # Design
+  google_fonts: ^6.2.1
+  flutter_svg: ^2.0.10
+
+  # Utilities
+  shared_preferences: ^2.3.2
+  share_plus: ^10.1.4
+  url_launcher: ^6.3.1
+  crypto: ^3.0.6
+  pdf: ^3.11.1
+  archive: ^3.6.1
+
+  # Reminders (local notifications, no server)
+  flutter_local_notifications: ^19.0.0
+  timezone: ^0.10.0
+
+  # NotesGo Pro (Google Play Billing) and banner ads
+  in_app_purchase: ^3.2.0
+  google_mobile_ads: ^6.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

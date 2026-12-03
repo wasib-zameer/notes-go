@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/services/notifications/notification_service.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
+import '../features/settings/data/models/app_settings.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/text.dart';
 

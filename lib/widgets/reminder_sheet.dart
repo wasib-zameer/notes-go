@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/app_state.dart';
 import '../data/models.dart';
+import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
 import '../core/theme/app_theme.dart';
 import '../util/reminders.dart';
 import '../core/widgets/common.dart';
@@ -11,7 +12,7 @@ import '../core/widgets/wobbly.dart';
 /// "Remind me" sheet: quick picks, a custom date & time, and repeat.
 /// Changes [note] in place and calls [onChanged] so the caller saves it.
 Future<void> showReminderSheet(BuildContext context, Note note, VoidCallback onChanged) async {
-  final settings = AppState.I.settings;
+  final settings = ProviderScope.containerOf(context, listen: false).read(settingsViewModelProvider);
   final h24 = MediaQuery.of(context).alwaysUse24HourFormat;
   final now = DateTime.now();
   final morning = morningTime(settings);

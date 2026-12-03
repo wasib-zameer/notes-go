@@ -11,6 +11,9 @@ import '../core/services/firebase/auth_service.dart';
 import '../core/services/firebase/database_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/text.dart';
+import '../features/settings/data/models/app_settings.dart';
+import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
+import 'app_container.dart';
 import 'models.dart';
 
 /// Single source of truth for the signed-in user's data.
@@ -36,11 +39,12 @@ class AppState extends ChangeNotifier {
   bool authReady = false;
   Profile? profile;
   bool profileLoaded = false;
-  AppSettings settings = AppSettings();
   List<Note> notes = [];
   bool notesLoaded = false;
   bool connected = true;
-  int pending = 0;
+
+  /// Writes still on their way to the server (counted by DatabaseService).
+  int get pending => _db.pending.value;
   List<String> recentSearches = [];
   String? lastError;
 
@@ -59,30 +63,9 @@ class AppState extends ChangeNotifier {
   /// Pro given for free to the accounts listed in [kProGrantEmails].
   bool get proGranted => kProGrantEmails.contains((user?.email ?? '').trim().toLowerCase());
 
-  /// Light and dark are free; the kraft, sage and blush desks are Pro.
-  bool get darkOn => settings.dark;
-
-  /// The desk palette actually in use (Pro themes fall back to Paper).
-  NgPalette get palette {
-    if (settings.dark) return NgPalette.dark;
-    final d = settings.desk;
-    if (d == 'paper' || !pro) return NgPalette.light;
-    return NgPalette.forDesk(d);
-  }
-
-  /// Title font in use (Serif is Pro).
-  String get titleFont {
-    final f = settings.titleFont;
-    if (f == 'serif' && !pro) return 'hand';
-    return f == 'sans' || f == 'serif' ? f : 'hand';
-  }
-
-  /// Note card style in use (Bold is Pro).
-  String get cardStyle {
-    final c = settings.cardStyle;
-    if (c == 'bold' && !pro) return 'scrapbook';
-    return c == 'tidy' || c == 'bold' ? c : 'scrapbook';
-  }
+  /// Settings now live in SettingsViewModel; read through the bridge until
+  /// notes and profile move to Riverpod (Phases 4–5).
+  AppSettings get _settings => appContainer.read(settingsViewModelProvider);
 
   SharedPreferences? _prefs;
   StreamSubscription<User?>? _authSub;
@@ -99,22 +82,12 @@ class AppState extends ChangeNotifier {
     try {
       _prefs = await SharedPreferences.getInstance();
       final p = _prefs!;
-      settings = AppSettings(
-        dark: p.getBool('ng.dark') ?? false,
-        grain: p.getBool('ng.grain') ?? true,
-        handTitles: p.getBool('ng.hand') ?? true,
-        keepOffline: p.getBool('ng.offline') ?? true,
-        gridView: p.getBool('ng.grid') ?? true,
-        largeLayout: p.getBool('ng.large') ?? false,
-        desk: p.getString('ng.desk') ?? 'paper',
-        titleFont: p.getString('ng.font') ?? ((p.getBool('ng.hand') ?? true) ? 'hand' : 'sans'),
-        cardStyle: p.getString('ng.card') ?? 'scrapbook',
-      );
       onboarded = p.getBool('ng.onboarded') ?? false;
       proStore = p.getBool('ng.pro') ?? false;
       proProduct = p.getString('ng.proProduct') ?? '';
       proDebug = p.getBool('ng.proDebug') ?? false;
     } catch (_) {}
+    _db.pending.addListener(notifyListeners);
     _connSub = _db.connected().listen((c) {
       connected = c;
       notifyListeners();
@@ -221,14 +194,6 @@ class AppState extends ChangeNotifier {
       lastError = '$e';
       notifyListeners();
     }));
-    _userSubs.add(me.child('settings').onValue.listen((e) {
-      if (e.snapshot.exists) {
-        settings = AppSettings.fromMap(asMap(e.snapshot.value));
-        _cacheSettings();
-        _applyKeepSynced();
-        notifyListeners();
-      }
-    }));
     _userSubs.add(me.child('notes').onValue.listen((e) {
       final m = asMap(e.snapshot.value);
       notes = m.entries.map((x) => Note.fromMap(x.key, asMap(x.value))).toList()
@@ -248,33 +213,14 @@ class AppState extends ChangeNotifier {
       recentSearches = asStringList(e.snapshot.value);
       notifyListeners();
     }));
-    _applyKeepSynced();
     if (proStore) _writePro();
-  }
-
-  void _applyKeepSynced() {
-    if (user == null) return;
-    _db.keepSynced('users/$uid/notes', settings.keepOffline);
-  }
-
-  void _cacheSettings() {
-    final p = _prefs;
-    if (p == null) return;
-    p.setBool('ng.dark', settings.dark);
-    p.setBool('ng.grain', settings.grain);
-    p.setBool('ng.hand', settings.handTitles);
-    p.setBool('ng.offline', settings.keepOffline);
-    p.setBool('ng.grid', settings.gridView);
-    p.setBool('ng.large', settings.largeLayout);
-    p.setString('ng.desk', settings.desk);
-    p.setString('ng.font', settings.titleFont);
-    p.setString('ng.card', settings.cardStyle);
   }
 
   @override
   void dispose() {
     _authSub?.cancel();
     _connSub?.cancel();
+    _db.pending.removeListener(notifyListeners);
     for (final s in _userSubs) {
       s.cancel();
     }
@@ -284,17 +230,7 @@ class AppState extends ChangeNotifier {
   // ─────────────────────────── sync status ───────────────────────────
 
   /// Tracks a write so the header can show "Saving…" / "Offline · 2".
-  void _track(Future<void> f) {
-    pending++;
-    notifyListeners();
-    f.then((_) {}, onError: (Object e) {
-      lastError = '$e';
-      debugPrint('NotesGo write failed: $e');
-    }).whenComplete(() {
-      pending = pending > 0 ? pending - 1 : 0;
-      notifyListeners();
-    });
-  }
+  void _track(Future<void> f) => _db.track(f, onError: (e) => lastError = '$e');
 
   void syncNow() => _db.syncNow();
 
@@ -333,7 +269,7 @@ class AppState extends ChangeNotifier {
       final p = Profile(uid: uid, name: name.trim(), username: un, since: now);
       await _root.child('profiles/$un').update({'name': p.name, 'bio': '', 'since': now, 'uid': uid});
       await _root.child('users/$uid/profile').set(p.toMap());
-      await _root.child('users/$uid/settings').update(settings.toMap());
+      await _root.child('users/$uid/settings').update(_settings.toMap());
       return null;
     } catch (e) {
       return 'Could not create your notebook. Check your connection and try again.';
@@ -358,16 +294,7 @@ class AppState extends ChangeNotifier {
     _track(_db.update(up));
   }
 
-  // ─────────────────────────── settings ───────────────────────────
-
-  void updateSettings(void Function(AppSettings s) change) {
-    change(settings);
-    settings.handTitles = settings.titleFont == 'hand'; // older app versions read this
-    _cacheSettings();
-    _applyKeepSynced();
-    notifyListeners();
-    if (user != null) _track(_root.child('users/$uid/settings').update(settings.toMap()));
-  }
+  // ─────────────────────────── recent searches ───────────────────────────
 
   void addRecentSearch(String q) {
     final t = q.trim();
@@ -398,6 +325,7 @@ class AppState extends ChangeNotifier {
     final id = _db.newKey('users/$uid/notes') ??
         DateTime.now().microsecondsSinceEpoch.toString();
     final now = DateTime.now().millisecondsSinceEpoch;
+    final settings = _settings;
     // Default paper from Themes & style (Pro papers only while Pro).
     var color = Ng.hex(Ng.paperColor(settings.nextColor));
     if (settings.defaultPaper.isNotEmpty) {
@@ -423,8 +351,8 @@ class AppState extends ChangeNotifier {
     final up = <String, Object?>{'users/$uid/notes/${n.id}': n.toMap()};
     if (n.isPublished && n.slug.isNotEmpty && profile != null) up.addAll(_publicPaths(n));
     if (isNew) {
-      settings.nextColor = (settings.nextColor + 1) % Ng.papers.length;
-      up['users/$uid/settings/nextColor'] = settings.nextColor;
+      up['users/$uid/settings/nextColor'] =
+          appContainer.read(settingsViewModelProvider.notifier).advanceNextColor();
     }
     final i = notes.indexWhere((x) => x.id == n.id);
     if (i >= 0) {

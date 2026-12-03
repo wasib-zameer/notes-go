@@ -9,7 +9,7 @@ import '../../core/widgets/wobbly.dart';
 import '../../screens/home_screen.dart';
 import '../../screens/published_screen.dart';
 import '../../screens/search_screen.dart';
-import '../../screens/settings_screen.dart';
+import '../../features/settings/presentation/views/settings_view.dart';
 
 /// Pushes a page instantly ("state changes are instant — no animation").
 Route<T> instantRoute<T>(Widget page) => PageRouteBuilder<T>(
@@ -105,7 +105,7 @@ class ShellState extends State<Shell> with RouteAware {
                     const HomeScreen(),
                     SearchScreen(key: searchKey),
                     const PublishedScreen(),
-                    const SettingsScreen(),
+                    const SettingsView(),
                   ],
                 ),
               ),

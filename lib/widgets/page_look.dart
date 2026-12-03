@@ -21,6 +21,7 @@ class PageLookTheme extends StatelessWidget {
       grain: base.grain,
       handTitles: l.font == 'hand',
       titleFont: l.font,
+      cardStyle: base.cardStyle,
       child: child,
     );
   }

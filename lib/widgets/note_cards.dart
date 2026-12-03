@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../data/app_state.dart';
 import '../data/models.dart';
 import '../core/theme/app_theme.dart';
 import '../util/reminders.dart';
@@ -27,8 +26,8 @@ class CardLook {
         _ => scrapbook,
       };
 
-  /// The style chosen in settings (Bold only while Pro).
-  static CardLook get current => byName(AppState.I.cardStyle);
+  /// The style in use from Themes & style (Bold only while Pro).
+  static CardLook of(BuildContext context) => byName(NgTheme.of(context).cardStyle);
 }
 
 /// Small bell + next ring time on a note card (struck through once it's rung).
@@ -68,7 +67,7 @@ class PinnedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = CardLook.current;
+    final look = CardLook.of(context);
     return Tilt(
       deg: note.tilt * look.tilt,
       child: Stack(
@@ -137,7 +136,7 @@ class GridNoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final snippet = note.snippet;
-    final look = CardLook.current;
+    final look = CardLook.of(context);
     return Tilt(
       deg: note.tilt * look.tilt,
       child: WobBox(
@@ -222,9 +221,9 @@ class ListNoteRow extends StatelessWidget {
           width: 34,
           height: 40,
           color: note.paper,
-          rotate: note.tilt * CardLook.current.tilt,
+          rotate: note.tilt * CardLook.of(context).tilt,
           borderColor: Ng.ink,
-          borderWidth: CardLook.current.border,
+          borderWidth: CardLook.of(context).border,
         ),
         const SizedBox(width: 12),
         Expanded(

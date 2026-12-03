@@ -70,3 +70,6 @@ class AuthService {
 }
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService.I);
+
+/// The signed-in Firebase user (null when signed out).
+final authStateProvider = StreamProvider<User?>((ref) => ref.watch(authServiceProvider).authStateChanges());

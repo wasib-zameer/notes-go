@@ -36,6 +36,22 @@ class DatabaseService {
   /// Writes several paths at once (null removes a path).
   Future<void> update(Map<String, Object?> paths) => root.update(paths);
 
+  /// Writes still on their way to the server — the header's
+  /// "Saving…" / "Offline · 2" count.
+  final ValueNotifier<int> pending = ValueNotifier<int>(0);
+
+  /// Counts [write] in [pending] until it completes. [onError] is told when
+  /// it fails (the write stays queued offline, so nothing is thrown).
+  void track(Future<void> write, {void Function(Object e)? onError}) {
+    pending.value++;
+    write.then((_) {}, onError: (Object e) {
+      onError?.call(e);
+      debugPrint('NotesGo write failed: $e');
+    }).whenComplete(() {
+      pending.value = pending.value > 0 ? pending.value - 1 : 0;
+    });
+  }
+
   /// A new push key under [path], made locally (works offline).
   String? newKey(String path) => ref(path).push().key;
 

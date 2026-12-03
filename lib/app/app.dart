@@ -1,13 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_config.dart';
 import '../core/services/ads/ads_service.dart';
 import '../core/theme/app_theme.dart';
+import '../core/theme/theme_provider.dart';
 import '../core/widgets/common.dart';
 import '../core/widgets/grain.dart';
 import '../core/widgets/ui_scale.dart';
-import '../data/app_state.dart';
+import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
 import '../screens/author_screen.dart';
 import '../screens/public_note_screen.dart';
 import '../util/reminders.dart';
@@ -22,76 +24,72 @@ import 'shell/shell_view.dart';
   return (user: m.group(1)!, slug: m.group(2));
 }
 
-class NotesGoApp extends StatelessWidget {
+class NotesGoApp extends ConsumerWidget {
   final String? setupError;
   const NotesGoApp({super.key, this.setupError});
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
-        final s = AppState.I.settings;
-        final dark = AppState.I.darkOn;
-        final c = AppState.I.palette;
-        final font = AppState.I.titleFont;
-        final route = _publicRoute();
-        Widget home;
-        if (setupError != null) {
-          home = _SetupError(setupError!);
-        } else if (route != null) {
-          home = route.slug == null
-              ? AuthorScreen(username: route.user, standalone: true)
-              : PublicNoteScreen(username: route.user, slug: route.slug!, standalone: true);
-        } else {
-          home = const AuthGate();
-        }
-        return NgTheme(
-          c: c,
-          dark: dark,
-          grain: s.grain,
-          handTitles: font == 'hand',
-          titleFont: font,
-          child: MaterialApp(
-            title: 'NotesGo',
-            debugShowCheckedModeBanner: false,
-            navigatorKey: ReminderService.navigatorKey,
-            navigatorObservers: [AdsService.routeObserver],
-            theme: ThemeData(
-              useMaterial3: true,
-              brightness: dark ? Brightness.dark : Brightness.light,
-              scaffoldBackgroundColor: c.paper,
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: Ng.rust,
-                brightness: dark ? Brightness.dark : Brightness.light,
-              ),
-              textSelectionTheme: TextSelectionThemeData(
-                cursorColor: c.rust,
-                selectionColor: Ng.kraft.withValues(alpha: .45),
-                selectionHandleColor: c.rust,
-              ),
-              splashFactory: NoSplash.splashFactory,
-              highlightColor: Colors.transparent,
-            ),
-            // One fixed first page, so web links like /@user/slug don't get
-            // split into several stacked routes.
-            // Normal phone-app sizes everywhere; "Bigger text & buttons" in
-            // Settings switches back to the design's full size. Tablets and
-            // wide web windows keep the full size.
-            builder: (context, child) {
-              final wide = MediaQuery.of(context).size.shortestSide >= 600;
-              final scale = s.largeLayout || wide ? 1.0 : kCompactScale;
-              return Stack(children: [
-                Positioned.fill(child: UiScale(scale: scale, child: child ?? const SizedBox())),
-                // Banner ad (Notes screen only, never for Pro).
-                BannerLayer(scale: scale),
-              ]);
-            },
-            onGenerateInitialRoutes: (_) => [instantRoute<void>(home)],
-            onGenerateRoute: (_) => instantRoute<void>(home),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = ref.watch(themeProvider);
+    final largeLayout = ref.watch(settingsViewModelProvider.select((s) => s.largeLayout));
+    final dark = theme.dark;
+    final c = theme.palette;
+    final route = _publicRoute();
+    Widget home;
+    if (setupError != null) {
+      home = _SetupError(setupError!);
+    } else if (route != null) {
+      home = route.slug == null
+          ? AuthorScreen(username: route.user, standalone: true)
+          : PublicNoteScreen(username: route.user, slug: route.slug!, standalone: true);
+    } else {
+      home = const AuthGate();
+    }
+    return NgTheme(
+      c: c,
+      dark: dark,
+      grain: theme.grain,
+      handTitles: theme.handTitles,
+      titleFont: theme.titleFont,
+      cardStyle: theme.cardStyle,
+      child: MaterialApp(
+        title: 'NotesGo',
+        debugShowCheckedModeBanner: false,
+        navigatorKey: ReminderService.navigatorKey,
+        navigatorObservers: [AdsService.routeObserver],
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: dark ? Brightness.dark : Brightness.light,
+          scaffoldBackgroundColor: c.paper,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Ng.rust,
+            brightness: dark ? Brightness.dark : Brightness.light,
           ),
-        );
-      },
+          textSelectionTheme: TextSelectionThemeData(
+            cursorColor: c.rust,
+            selectionColor: Ng.kraft.withValues(alpha: .45),
+            selectionHandleColor: c.rust,
+          ),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+        ),
+        // One fixed first page, so web links like /@user/slug don't get
+        // split into several stacked routes.
+        // Normal phone-app sizes everywhere; "Bigger text & buttons" in
+        // Settings switches back to the design's full size. Tablets and
+        // wide web windows keep the full size.
+        builder: (context, child) {
+          final wide = MediaQuery.of(context).size.shortestSide >= 600;
+          final scale = largeLayout || wide ? 1.0 : kCompactScale;
+          return Stack(children: [
+            Positioned.fill(child: UiScale(scale: scale, child: child ?? const SizedBox())),
+            // Banner ad (Notes screen only, never for Pro).
+            BannerLayer(scale: scale),
+          ]);
+        },
+        onGenerateInitialRoutes: (_) => [instantRoute<void>(home)],
+        onGenerateRoute: (_) => instantRoute<void>(home),
+      ),
     );
   }
 }

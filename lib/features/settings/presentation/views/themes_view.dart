@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../data/app_state.dart';
-import '../data/models.dart';
-import '../core/theme/app_theme.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/grain.dart';
-import '../core/widgets/icons.dart';
-import '../widgets/note_cards.dart';
-import '../core/widgets/wobbly.dart';
-import 'pro_screen.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/theme_provider.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/grain.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../../../data/app_state.dart';
+import '../../../../data/models.dart';
+import '../../../../screens/pro_screen.dart';
+import '../../../../widgets/note_cards.dart';
+import '../../../pro/pro_provider.dart';
+import '../viewmodels/settings_viewmodel.dart';
 
 /// Themes & style: every look setting in one place, shown as a grid of
 /// little previews. Picking a tile re-themes the app (and this screen) live.
-class ThemesScreen extends StatelessWidget {
-  const ThemesScreen({super.key});
+class ThemesView extends ConsumerWidget {
+  const ThemesView({super.key});
 
   static const _desks = [
     ('paper', 'Paper', false),
@@ -35,19 +39,22 @@ class ThemesScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final set = ref.watch(settingsViewModelProvider);
+    final theme = ref.watch(themeProvider);
+    final pro = ref.watch(proProvider);
+    final vm = ref.read(settingsViewModelProvider.notifier);
+    // The public page look is still on AppState's profile (Phase 6).
     return ListenableBuilder(
       listenable: AppState.I,
       builder: (context, _) {
         final c = NgTheme.colors(context);
         final s = AppState.I;
-        final set = s.settings;
-        final pro = s.pro;
         final look = s.profile?.look ?? PageLook();
 
-        Future<void> pick(bool proOnly, String feature, void Function(AppSettings x) change) async {
+        Future<void> pick(bool proOnly, String feature, void Function() apply) async {
           if (proOnly && !await requirePro(context, feature: feature)) return;
-          s.updateSettings(change);
+          apply();
         }
 
         Future<void> pickLook(String feature, void Function(PageLook l) f) async {
@@ -89,7 +96,7 @@ class ThemesScreen extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
                     children: [
-                      _LivePreview(),
+                      _LivePreview(defaultPaper: set.defaultPaper),
                       const SizedBox(height: 26),
 
                       _Section(title: 'App theme', sub: 'The desk under your notes'),
@@ -102,16 +109,9 @@ class ThemesScreen extends StatelessWidget {
                             previewHeight: 104,
                             preview: _DeskPreview(
                               palette: d.$1 == 'dark' ? NgPalette.dark : NgPalette.forDesk(d.$1),
-                              font: s.titleFont,
+                              font: theme.titleFont,
                             ),
-                            onTap: () => pick(d.$3, '${d.$2} theme', (x) {
-                              if (d.$1 == 'dark') {
-                                x.dark = true;
-                              } else {
-                                x.dark = false;
-                                x.desk = d.$1;
-                              }
-                            }),
+                            onTap: () => pick(d.$3, '${d.$2} theme', () => vm.setAppTheme(d.$1)),
                           ),
                       ]),
                       const SizedBox(height: 26),
@@ -121,11 +121,11 @@ class ThemesScreen extends StatelessWidget {
                         for (final f in _fonts)
                           _Tile(
                             label: f.$2,
-                            selected: s.titleFont == f.$1,
+                            selected: theme.titleFont == f.$1,
                             locked: f.$3 && !pro,
                             previewHeight: 74,
                             preview: _FontPreview(font: f.$1),
-                            onTap: () => pick(f.$3, '${f.$2} titles', (x) => x.titleFont = f.$1),
+                            onTap: () => pick(f.$3, '${f.$2} titles', () => vm.setTitleFont(f.$1)),
                           ),
                       ]),
                       const SizedBox(height: 26),
@@ -135,11 +135,11 @@ class ThemesScreen extends StatelessWidget {
                         for (final k in _cards)
                           _Tile(
                             label: k.$2,
-                            selected: s.cardStyle == k.$1,
+                            selected: theme.cardStyle == k.$1,
                             locked: k.$3 && !pro,
                             previewHeight: 74,
                             preview: _CardPreview(look: CardLook.byName(k.$1)),
-                            onTap: () => pick(k.$3, '${k.$2} cards', (x) => x.cardStyle = k.$1),
+                            onTap: () => pick(k.$3, '${k.$2} cards', () => vm.setCardStyle(k.$1)),
                           ),
                       ]),
                       const SizedBox(height: 26),
@@ -152,7 +152,7 @@ class ThemesScreen extends StatelessWidget {
                           previewHeight: 54,
                           compact: true,
                           preview: const _MixPreview(),
-                          onTap: () => pick(false, '', (x) => x.defaultPaper = ''),
+                          onTap: () => pick(false, '', () => vm.setDefaultPaper('')),
                         ),
                         for (final p in [...Ng.papers, ...Ng.proPapers])
                           _Tile(
@@ -165,7 +165,7 @@ class ThemesScreen extends StatelessWidget {
                             onTap: () => pick(
                               Ng.isProPaper(p.color),
                               '${p.name} paper',
-                              (x) => x.defaultPaper = Ng.hex(p.color),
+                              () => vm.setDefaultPaper(Ng.hex(p.color)),
                             ),
                           ),
                       ]),
@@ -181,7 +181,7 @@ class ThemesScreen extends StatelessWidget {
                             previewHeight: 64,
                             compact: true,
                             preview: _PatternPreview(pattern: p.$1),
-                            onTap: () => pick(p.$3, '${p.$2} paper', (x) => x.defaultPattern = p.$1),
+                            onTap: () => pick(p.$3, '${p.$2} paper', () => vm.setDefaultPattern(p.$1)),
                           ),
                       ]),
                       const SizedBox(height: 26),
@@ -232,14 +232,14 @@ class ThemesScreen extends StatelessWidget {
                         title: 'Paper texture',
                         sub: 'Subtle grain behind your notes',
                         value: set.grain,
-                        onTap: () => s.updateSettings((x) => x.grain = !x.grain),
+                        onTap: vm.toggleGrain,
                       ),
                       const SizedBox(height: 10),
                       _SwitchRow(
                         title: 'Bigger text & buttons',
                         sub: 'Use larger sizes across the app',
                         value: set.largeLayout,
-                        onTap: () => s.updateSettings((x) => x.largeLayout = !x.largeLayout),
+                        onTap: vm.toggleLargeLayout,
                       ),
                     ],
                   ),
@@ -572,11 +572,13 @@ class _PatternPreview extends StatelessWidget {
 /// The current look, live: logo line, a heading in the chosen font and two
 /// sample notes drawn with the chosen card style and new-note paper.
 class _LivePreview extends StatelessWidget {
+  final String defaultPaper;
+  const _LivePreview({required this.defaultPaper});
+
   @override
   Widget build(BuildContext context) {
     final c = NgTheme.colors(context);
-    final s = AppState.I.settings;
-    final paper = s.defaultPaper.isEmpty ? '#FFF3C4' : s.defaultPaper;
+    final paper = defaultPaper.isEmpty ? '#FFF3C4' : defaultPaper;
     final samples = [
       Note(
         id: 'preview-a',
@@ -592,7 +594,7 @@ class _LivePreview extends StatelessWidget {
         title: 'Half-baked ideas',
         content: '- [x] Plant reminder\n- [ ] Flatmate grocery list\n- [ ] Postcard app',
         folder: 'Ideas',
-        color: s.defaultPaper.isEmpty ? '#E4EEDA' : paper,
+        color: defaultPaper.isEmpty ? '#E4EEDA' : paper,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       ),
     ];

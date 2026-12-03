@@ -4,11 +4,14 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
 import 'app/shell/shell_view.dart';
 import 'core/services/ads/ads_service.dart';
 import 'core/services/firebase/database_service.dart';
+import 'core/services/storage/preferences.dart';
+import 'data/app_container.dart';
 import 'data/app_state.dart';
 import 'firebase_options.dart';
 import 'screens/editor_screen.dart';
@@ -18,6 +21,14 @@ import 'util/reminders.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   usePathUrlStrategy();
+  // Cached settings (theme, fonts…) are read from here on the first frame.
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance();
+  } catch (_) {}
+  appContainer = ProviderContainer(
+    overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+  );
   String? setupError;
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
@@ -34,5 +45,8 @@ Future<void> main() async {
   } catch (e) {
     setupError = '$e';
   }
-  runApp(ProviderScope(child: NotesGoApp(setupError: setupError)));
+  runApp(UncontrolledProviderScope(
+    container: appContainer,
+    child: NotesGoApp(setupError: setupError),
+  ));
 }

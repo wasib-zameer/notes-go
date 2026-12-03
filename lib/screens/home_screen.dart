@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
@@ -10,18 +11,19 @@ import '../core/widgets/grain.dart';
 import '../core/widgets/icons.dart';
 import '../widgets/note_cards.dart';
 import '../core/widgets/wobbly.dart';
+import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
 import 'editor_screen.dart';
 import '../app/shell/shell_view.dart';
 import 'trash_screen.dart';
 
 /// Home filter: all / private / public / fav / folder:<name> / tag:<name>.
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   String filter = 'all';
 
   static void openNote(BuildContext context, Note n) =>
@@ -95,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final c = NgTheme.colors(context);
     final baseInset = MediaQuery.of(context).padding.bottom;
+    final grid = ref.watch(settingsViewModelProvider.select((s) => s.gridView));
     return ListenableBuilder(
       // Rebuild when notes change, and when the banner ad appears/hides.
       listenable: Listenable.merge([AppState.I, AdsService.I.visibleHeight]),
@@ -105,7 +108,6 @@ class _HomeScreenState extends State<HomeScreen> {
         final all = s.activeNotes;
         final list = _apply(all);
         final pinned = all.where((n) => n.pinned).toList();
-        final grid = s.settings.gridView;
         return Stack(children: [
           TabPage(
             child: Column(children: [
@@ -223,9 +225,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
       ),
-      _layoutBtn(c, NgIcons.grid, 'Grid view', grid, () => AppState.I.updateSettings((s) => s.gridView = true)),
+      _layoutBtn(c, NgIcons.grid, 'Grid view', grid, () => ref.read(settingsViewModelProvider.notifier).setGridView(true)),
       const SizedBox(width: 4),
-      _layoutBtn(c, NgIcons.list, 'List view', !grid, () => AppState.I.updateSettings((s) => s.gridView = false)),
+      _layoutBtn(c, NgIcons.list, 'List view', !grid, () => ref.read(settingsViewModelProvider.notifier).setGridView(false)),
     ]);
   }
 
@@ -365,14 +367,15 @@ class _Header extends StatelessWidget {
 }
 
 /// Library drawer: views, folders, tags, dark mode, trash.
-class LibraryDrawer extends StatelessWidget {
+class LibraryDrawer extends ConsumerWidget {
   final String current;
   final ValueChanged<String> onPick;
   final VoidCallback onTrash;
   const LibraryDrawer({super.key, required this.current, required this.onPick, required this.onTrash});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dark = ref.watch(settingsViewModelProvider.select((s) => s.dark));
     return ListenableBuilder(
       listenable: AppState.I,
       builder: (context, _) {
@@ -470,9 +473,9 @@ class LibraryDrawer extends StatelessWidget {
                     ],
                     const SizedBox(height: 24),
                     Tap(
-                      onTap: () => s.updateSettings((x) => x.dark = !x.dark),
+                      onTap: ref.read(settingsViewModelProvider.notifier).toggleDark,
                       label: 'Dark mode',
-                      selected: s.darkOn,
+                      selected: dark,
                       child: SizedBox(
                         height: 44,
                         child: Padding(
@@ -480,7 +483,7 @@ class LibraryDrawer extends StatelessWidget {
                           child: Row(children: [
                             Text('Dark mode', style: T.sans(size: 15, weight: FontWeight.w500, color: c.ink)),
                             const Spacer(),
-                            NgSwitch(value: s.darkOn),
+                            NgSwitch(value: dark),
                           ]),
                         ),
                       ),

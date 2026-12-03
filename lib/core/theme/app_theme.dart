@@ -15,6 +15,9 @@ class NgTheme extends InheritedWidget {
   /// Title font: hand (Patrick Hand) | serif | sans.
   final String titleFont;
 
+  /// Note card style: scrapbook | tidy | bold.
+  final String cardStyle;
+
   NgTheme({
     super.key,
     required this.c,
@@ -22,6 +25,7 @@ class NgTheme extends InheritedWidget {
     required this.grain,
     required this.handTitles,
     String? titleFont,
+    this.cardStyle = 'scrapbook',
     required super.child,
   }) : titleFont = titleFont ?? (handTitles ? 'hand' : 'sans');
 
@@ -39,5 +43,6 @@ class NgTheme extends InheritedWidget {
       old.grain != grain ||
       old.handTitles != handTitles ||
       old.dark != dark ||
-      old.titleFont != titleFont;
+      old.titleFont != titleFont ||
+      old.cardStyle != cardStyle;
 }

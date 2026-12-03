@@ -566,6 +566,7 @@ Future<T?> showPaperSheet<T>(BuildContext context, {required WidgetBuilder build
         grain: theme.grain,
         handTitles: theme.handTitles,
         titleFont: theme.titleFont,
+        cardStyle: theme.cardStyle,
         child: Builder(builder: (ctx) {
           final mq = MediaQuery.of(ctx);
           return Align(
@@ -627,6 +628,7 @@ Future<bool> confirmDialog(
       grain: theme.grain,
       handTitles: theme.handTitles,
       titleFont: theme.titleFont,
+      cardStyle: theme.cardStyle,
       child: _ConfirmCard(
         title: title,
         body: body,
@@ -699,6 +701,7 @@ class _ConfirmCardState extends State<_ConfirmCard> {
                           grain: NgTheme.of(context).grain,
                           handTitles: NgTheme.of(context).handTitles,
                           titleFont: NgTheme.of(context).titleFont,
+                          cardStyle: NgTheme.of(context).cardStyle,
                           child: Desk(
                             color: Ng.note,
                             child: Padding(

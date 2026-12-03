@@ -205,7 +205,7 @@ class _PublishedScreenState extends State<PublishedScreen> {
           ),
         );
     return Tilt(
-      deg: n.tilt * .6 * CardLook.current.tilt,
+      deg: n.tilt * .6 * CardLook.of(context).tilt,
       child: WobBox(
         variant: wobFor(i),
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),

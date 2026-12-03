@@ -212,7 +212,7 @@ class SearchScreenState extends State<SearchScreen> {
     final hand = T.hand(context, size: 21, color: Ng.ink, height: 1.1);
     final body = T.sans(size: 13, color: Ng.body, height: 1.45);
     return Tilt(
-      deg: n.tilt * .5 * CardLook.current.tilt,
+      deg: n.tilt * .5 * CardLook.of(context).tilt,
       child: WobBox(
         variant: i.isEven ? Wob.a : Wob.b,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),

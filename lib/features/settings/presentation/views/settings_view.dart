@@ -1,27 +1,33 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../core/config/app_config.dart';
-import '../data/app_state.dart';
-import '../core/theme/app_theme.dart';
-import '../core/utils/export.dart';
-import '../util/reminders.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/icons.dart';
-import '../core/widgets/wobbly.dart';
-import 'author_screen.dart';
-import 'pro_screen.dart';
-import 'themes_screen.dart';
-import '../app/shell/shell_view.dart';
-import 'trash_screen.dart';
+import '../../../../app/shell/shell_view.dart';
+import '../../../../core/config/app_config.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/export.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../../../data/app_state.dart';
+import '../../../../screens/author_screen.dart';
+import '../../../../screens/pro_screen.dart';
+import '../../../../screens/trash_screen.dart';
+import '../../../../util/reminders.dart';
+import '../../../pro/pro_provider.dart';
+import '../viewmodels/settings_viewmodel.dart';
+import 'themes_view.dart';
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+class SettingsView extends ConsumerWidget {
+  const SettingsView({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final inset = MediaQuery.of(context).padding.bottom;
+    final set = ref.watch(settingsViewModelProvider);
+    final vm = ref.read(settingsViewModelProvider.notifier);
+    // Profile, notes and sync status still come from AppState (Phases 4–5).
     return ListenableBuilder(
       listenable: AppState.I,
       builder: (context, _) {
@@ -30,7 +36,6 @@ class SettingsScreen extends StatelessWidget {
         final p = s.profile;
         final notes = s.activeNotes;
         final publicCount = notes.where((n) => n.isPublished).length;
-        final set = s.settings;
 
         String syncTitle, syncSub;
         if (!s.connected) {
@@ -101,8 +106,7 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  // ignore: prefer_const_constructors
-                  _ProCard(), // rebuilds with Pro state
+                  const _ProCard(), // watches proProvider
                   const SizedBox(height: 18),
 
                   _section(context, 'Sync & offline', Wob.a, [
@@ -134,7 +138,7 @@ class SettingsScreen extends StatelessWidget {
                       trailing: NgSwitch(value: set.keepOffline),
                       onTap: () {
                         final next = !set.keepOffline;
-                        s.updateSettings((x) => x.keepOffline = next);
+                        vm.setKeepOffline(next);
                         showToast(context, next ? 'All notes saved on this phone' : 'Notes will load from the cloud');
                       },
                     ),
@@ -156,19 +160,19 @@ class SettingsScreen extends StatelessWidget {
                       sub: 'App theme, fonts, note cards, papers and your public page',
                       bold: true,
                       trailing: NgIcon(NgIcons.chevron, size: 18, color: c.ink),
-                      onTap: () => Navigator.of(context).push(instantRoute<void>(const ThemesScreen())),
+                      onTap: () => Navigator.of(context).push(instantRoute<void>(const ThemesView())),
                     ),
                     _Row(
                       title: 'Dark mode',
                       sub: 'Notes stay on light paper, the desk goes dark',
-                      trailing: NgSwitch(value: s.darkOn),
-                      onTap: () => s.updateSettings((x) => x.dark = !x.dark),
+                      trailing: NgSwitch(value: set.dark),
+                      onTap: vm.toggleDark,
                     ),
                     _Row(
                       title: 'Bigger text & buttons',
                       sub: 'Use larger sizes across the app',
                       trailing: NgSwitch(value: set.largeLayout),
-                      onTap: () => s.updateSettings((x) => x.largeLayout = !x.largeLayout),
+                      onTap: vm.toggleLargeLayout,
                     ),
                   ]),
                   const SizedBox(height: 18),
@@ -188,7 +192,7 @@ class SettingsScreen extends StatelessWidget {
                     _Row(
                       title: 'Note colours',
                       sub: set.defaultPaper.isEmpty ? 'Each new note gets the next paper' : 'New notes start on your chosen paper',
-                      onTap: () => Navigator.of(context).push(instantRoute<void>(const ThemesScreen())),
+                      onTap: () => Navigator.of(context).push(instantRoute<void>(const ThemesView())),
                       trailing: ExcludeSemantics(
                         child: SizedBox(
                           width: 18 * 4 - 6 * 3 + 6,
@@ -417,13 +421,13 @@ Widget settingsSection(BuildContext context, String title, Wob v, List<Widget> r
 
 /// Reminders: permission status, exact times and the default times used
 /// by "Later today" / "Tomorrow".
-class _ReminderSettings extends StatefulWidget {
+class _ReminderSettings extends ConsumerStatefulWidget {
   const _ReminderSettings();
   @override
-  State<_ReminderSettings> createState() => _ReminderSettingsState();
+  ConsumerState<_ReminderSettings> createState() => _ReminderSettingsState();
 }
 
-class _ReminderSettingsState extends State<_ReminderSettings> with WidgetsBindingObserver {
+class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with WidgetsBindingObserver {
   bool? allowed;
   bool exact = true;
 
@@ -458,7 +462,7 @@ class _ReminderSettingsState extends State<_ReminderSettings> with WidgetsBindin
   }
 
   Future<void> _pickTime(bool morningSlot) async {
-    final s = AppState.I.settings;
+    final s = ref.read(settingsViewModelProvider);
     final initial = morningSlot ? morningTime(s) : eveningTime(s);
     final t = await showTimePicker(
       context: context,
@@ -466,20 +470,18 @@ class _ReminderSettingsState extends State<_ReminderSettings> with WidgetsBindin
       helpText: morningSlot ? '“Tomorrow” reminders at' : '“Later today” reminders at',
     );
     if (t == null) return;
-    AppState.I.updateSettings((x) {
-      if (morningSlot) {
-        x.morningMin = t.hour * 60 + t.minute;
-      } else {
-        x.eveningMin = t.hour * 60 + t.minute;
-      }
-    });
-    if (mounted) setState(() {});
+    final vm = ref.read(settingsViewModelProvider.notifier);
+    if (morningSlot) {
+      vm.setMorningMin(t.hour * 60 + t.minute);
+    } else {
+      vm.setEveningMin(t.hour * 60 + t.minute);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = NgTheme.colors(context);
-    final s = AppState.I.settings;
+    final s = ref.watch(settingsViewModelProvider);
     final h24 = MediaQuery.of(context).alwaysUse24HourFormat;
     final phone = ReminderService.supported;
     final android = phone && Theme.of(context).platform == TargetPlatform.android;
@@ -546,11 +548,11 @@ class _ReminderSettingsState extends State<_ReminderSettings> with WidgetsBindin
 }
 
 /// "Go Pro" invitation, or a thank-you card for Pro users.
-class _ProCard extends StatelessWidget {
+class _ProCard extends ConsumerWidget {
   const _ProCard();
   @override
-  Widget build(BuildContext context) {
-    final pro = AppState.I.pro;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pro = ref.watch(proProvider);
     void open() => Navigator.of(context).push(instantRoute<void>(const ProScreen()));
     if (pro) {
       return WobBox(

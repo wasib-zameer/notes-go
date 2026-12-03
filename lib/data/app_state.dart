@@ -4,13 +4,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/config/app_config.dart';
-import '../core/services/firebase/auth_service.dart';
 import '../core/services/firebase/database_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/text.dart';
+import '../features/auth/data/auth_repository.dart';
+import '../features/auth/data/models/profile.dart';
+import '../features/auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../features/settings/data/models/app_settings.dart';
 import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
 import 'app_container.dart';
@@ -31,14 +34,20 @@ class AppState extends ChangeNotifier {
   AppState._();
   static final AppState I = AppState._();
 
-  AuthService get _auth => AuthService.I;
   DatabaseService get _db => DatabaseService.I;
   DatabaseReference get _root => _db.root;
 
-  User? user;
-  bool authReady = false;
-  Profile? profile;
-  bool profileLoaded = false;
+  /// Sign-in and profile now live in Riverpod (authStateProvider,
+  /// profileViewModelProvider); read through the bridge until notes,
+  /// publishing and Pro move over (Phases 5–7).
+  User? get user => appContainer.read(authStateProvider).value;
+
+  /// null while signed out, while loading, or before a @username is picked.
+  Profile? get profile {
+    final p = appContainer.read(profileViewModelProvider);
+    return p.isLoading ? null : p.value;
+  }
+
   List<Note> notes = [];
   bool notesLoaded = false;
   bool connected = true;
@@ -47,9 +56,6 @@ class AppState extends ChangeNotifier {
   int get pending => _db.pending.value;
   List<String> recentSearches = [];
   String? lastError;
-
-  /// Has this device seen the onboarding pages?
-  bool onboarded = true;
 
   /// NotesGo Pro, as confirmed by Google Play on this phone.
   bool proStore = false;
@@ -68,7 +74,8 @@ class AppState extends ChangeNotifier {
   AppSettings get _settings => appContainer.read(settingsViewModelProvider);
 
   SharedPreferences? _prefs;
-  StreamSubscription<User?>? _authSub;
+  ProviderSubscription<AsyncValue<User?>>? _authSub;
+  ProviderSubscription<AsyncValue<Profile?>>? _profileSub;
   StreamSubscription<bool>? _connSub;
   final List<StreamSubscription<DatabaseEvent>> _userSubs = [];
   bool _purged = false;
@@ -82,7 +89,6 @@ class AppState extends ChangeNotifier {
     try {
       _prefs = await SharedPreferences.getInstance();
       final p = _prefs!;
-      onboarded = p.getBool('ng.onboarded') ?? false;
       proStore = p.getBool('ng.pro') ?? false;
       proProduct = p.getString('ng.proProduct') ?? '';
       proDebug = p.getBool('ng.proDebug') ?? false;
@@ -92,7 +98,11 @@ class AppState extends ChangeNotifier {
       connected = c;
       notifyListeners();
     });
-    _authSub = _auth.authStateChanges().listen(_onUser);
+    _authSub = appContainer.listen<AsyncValue<User?>>(authStateProvider, (_, next) {
+      if (next.hasValue) _onUser(next.value);
+    }, fireImmediately: true);
+    // Old screens still read the profile through AppState.
+    _profileSub = appContainer.listen<AsyncValue<Profile?>>(profileViewModelProvider, (_, _) => notifyListeners());
   }
 
   void setPro(bool active, {String product = ''}) {
@@ -105,7 +115,9 @@ class AppState extends ChangeNotifier {
     _writePro();
     // Pro ended: public pages go back to the free look.
     final p = profile;
-    if (!active && p != null && !p.look.isDefault) updateLook(PageLook());
+    if (!active && p != null && !p.look.isDefault) {
+      appContainer.read(profileViewModelProvider.notifier).updateLook(PageLook());
+    }
   }
 
   void _writePro() {
@@ -121,19 +133,6 @@ class AppState extends ChangeNotifier {
     proDebug = on;
     _prefs?.setBool('ng.proDebug', on);
     notifyListeners();
-  }
-
-  // ─────────────────────────── public page look (Pro) ───────────────────────────
-
-  void updateLook(PageLook look) {
-    final p = profile;
-    if (p == null) return;
-    p.look = look;
-    notifyListeners();
-    _track(_db.update({
-      'users/$uid/profile/look': look.toMap(),
-      'profiles/${p.username}/look': look.toMap(),
-    }));
   }
 
   // ─────────────────────────── views (Pro) ───────────────────────────
@@ -162,21 +161,11 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  void finishOnboarding() {
-    onboarded = true;
-    _prefs?.setBool('ng.onboarded', true);
-    notifyListeners();
-  }
-
   void _onUser(User? u) {
     for (final s in _userSubs) {
       s.cancel();
     }
     _userSubs.clear();
-    user = u;
-    authReady = true;
-    profile = null;
-    profileLoaded = false;
     notes = [];
     notesLoaded = false;
     recentSearches = [];
@@ -185,15 +174,6 @@ class AppState extends ChangeNotifier {
     if (u == null) return;
 
     final me = _root.child('users/${u.uid}');
-    _userSubs.add(me.child('profile').onValue.listen((e) {
-      profile = e.snapshot.exists ? Profile.fromMap(u.uid, asMap(e.snapshot.value)) : null;
-      profileLoaded = true;
-      notifyListeners();
-    }, onError: (Object e) {
-      profileLoaded = true;
-      lastError = '$e';
-      notifyListeners();
-    }));
     _userSubs.add(me.child('notes').onValue.listen((e) {
       final m = asMap(e.snapshot.value);
       notes = m.entries.map((x) => Note.fromMap(x.key, asMap(x.value))).toList()
@@ -218,7 +198,8 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
-    _authSub?.cancel();
+    _authSub?.close();
+    _profileSub?.close();
     _connSub?.cancel();
     _db.pending.removeListener(notifyListeners);
     for (final s in _userSubs) {
@@ -233,66 +214,6 @@ class AppState extends ChangeNotifier {
   void _track(Future<void> f) => _db.track(f, onError: (e) => lastError = '$e');
 
   void syncNow() => _db.syncNow();
-
-  // ─────────────────────────── auth ───────────────────────────
-
-  /// Throws on failure (the sign-in screen shows the error code).
-  Future<void> signInWithGoogle() => _auth.signInWithGoogle();
-
-  Future<void> signOut() => _auth.signOut();
-
-  // ─────────────────────────── profile ───────────────────────────
-
-  /// null = couldn't check (offline), true = free (or already mine), false = taken.
-  Future<bool?> isUsernameFree(String name) async {
-    try {
-      final s = await _root.child('usernames/$name').get();
-      return !s.exists || s.value == uid;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Claims @username and creates the profile. Returns an error message or null.
-  Future<String?> createProfile({required String name, required String username}) async {
-    if (user == null) return 'Please sign in again.';
-    final un = username.trim().toLowerCase();
-    if (!usernameRe.hasMatch(un)) return 'Use 3–20 letters, numbers or _';
-    if (name.trim().isEmpty) return 'Tell us your name';
-    try {
-      final tx = await _root.child('usernames/$un').runTransaction((Object? cur) {
-        if (cur == null || cur == uid) return Transaction.success(uid);
-        return Transaction.abort();
-      });
-      if (!tx.committed) return '@$un is taken — try another';
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final p = Profile(uid: uid, name: name.trim(), username: un, since: now);
-      await _root.child('profiles/$un').update({'name': p.name, 'bio': '', 'since': now, 'uid': uid});
-      await _root.child('users/$uid/profile').set(p.toMap());
-      await _root.child('users/$uid/settings').update(_settings.toMap());
-      return null;
-    } catch (e) {
-      return 'Could not create your notebook. Check your connection and try again.';
-    }
-  }
-
-  void updateProfile({required String name, required String bio}) {
-    final p = profile;
-    if (p == null) return;
-    p.name = name.trim().isEmpty ? p.name : name.trim();
-    p.bio = bio.trim();
-    final up = <String, Object?>{
-      'users/$uid/profile/name': p.name,
-      'users/$uid/profile/bio': p.bio,
-      'profiles/${p.username}/name': p.name,
-      'profiles/${p.username}/bio': p.bio,
-    };
-    for (final n in notes.where((n) => n.isPublished && n.slug.isNotEmpty && !n.isTrashed)) {
-      up['publicNotes/${p.username}/${n.slug}/authorName'] = p.name;
-    }
-    notifyListeners();
-    _track(_db.update(up));
-  }
 
   // ─────────────────────────── recent searches ───────────────────────────
 
@@ -489,32 +410,6 @@ class AppState extends ChangeNotifier {
       up['users/$uid/notes/${n.id}'] = null;
     }
     if (up.isNotEmpty) _track(_db.update(up));
-  }
-
-  /// Deletes all data, then the Firebase account.
-  Future<String?> deleteAccount() async {
-    final u = _auth.currentUser;
-    if (u == null) return 'Not signed in';
-    try {
-      final up = <String, Object?>{};
-      final un = username;
-      if (un.isNotEmpty) {
-        for (final n in notes.where((n) => n.slug.isNotEmpty)) {
-          up['publicNotes/$un/${n.slug}'] = null;
-          up['lockedNotes/$un/${n.slug}'] = null;
-        }
-        up['profiles/$un'] = null;
-        up['views/$un'] = null;
-        up['usernames/$un'] = null;
-      }
-      up['users/${u.uid}'] = null;
-      await _db.update(up);
-      await _auth.deleteUser(u);
-      await signOut();
-      return null;
-    } catch (e) {
-      return 'Could not delete the account: $e';
-    }
   }
 
   // ─────────────────────────── public reading ───────────────────────────

@@ -15,6 +15,8 @@ import '../../../../screens/author_screen.dart';
 import '../../../../screens/pro_screen.dart';
 import '../../../../screens/trash_screen.dart';
 import '../../../../util/reminders.dart';
+import '../../../auth/data/auth_repository.dart';
+import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../../../pro/pro_provider.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import 'themes_view.dart';
@@ -27,13 +29,14 @@ class SettingsView extends ConsumerWidget {
     final inset = MediaQuery.of(context).padding.bottom;
     final set = ref.watch(settingsViewModelProvider);
     final vm = ref.read(settingsViewModelProvider.notifier);
-    // Profile, notes and sync status still come from AppState (Phases 4–5).
+    final p = ref.watch(profileViewModelProvider).value;
+    final email = ref.watch(authStateProvider).value?.email ?? '';
+    // Notes and sync status still come from AppState (Phase 5).
     return ListenableBuilder(
       listenable: AppState.I,
       builder: (context, _) {
         final c = NgTheme.colors(context);
         final s = AppState.I;
-        final p = s.profile;
         final notes = s.activeNotes;
         final publicCount = notes.where((n) => n.isPublished).length;
 
@@ -84,7 +87,7 @@ class SettingsView extends ConsumerWidget {
                         bg: Ng.note,
                         iconSize: 18,
                         iconColor: Ng.ink,
-                        onTap: () => _editProfile(context),
+                        onTap: () => _editProfile(context, ref),
                       ),
                     ]),
                   ),
@@ -244,7 +247,7 @@ class SettingsView extends ConsumerWidget {
                     _Row(
                       title: 'Signed in with Google',
                       trailing: Text(
-                        s.user?.email ?? '',
+                        email,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: T.sans(size: 13, color: c.pencil),
@@ -257,11 +260,11 @@ class SettingsView extends ConsumerWidget {
                         trailing: NgSwitch(value: s.proDebug),
                         onTap: () => s.setProDebug(!s.proDebug),
                       ),
-                    _Row(title: 'Log out', onTap: () => s.signOut()),
+                    _Row(title: 'Log out', onTap: () => ref.read(profileViewModelProvider.notifier).signOut()),
                     _Row(
                       title: 'Delete account',
                       color: c.danger,
-                      onTap: () => _deleteAccount(context),
+                      onTap: () => _deleteAccount(context, ref),
                     ),
                   ]),
                   const SizedBox(height: 22),
@@ -293,8 +296,9 @@ class SettingsView extends ConsumerWidget {
   Widget _section(BuildContext context, String title, Wob v, List<Widget> rows) =>
       settingsSection(context, title, v, rows);
 
-  Future<void> _editProfile(BuildContext context) async {
-    final p = AppState.I.profile;
+  Future<void> _editProfile(BuildContext context, WidgetRef ref) async {
+    final profileVm = ref.read(profileViewModelProvider.notifier);
+    final p = ref.read(profileViewModelProvider).value;
     if (p == null) return;
     final name = TextEditingController(text: p.name);
     final bio = TextEditingController(text: p.bio);
@@ -337,14 +341,14 @@ class SettingsView extends ConsumerWidget {
       );
     });
     if (ok == true) {
-      AppState.I.updateProfile(name: name.text, bio: bio.text);
+      profileVm.updateProfile(name: name.text, bio: bio.text);
       if (context.mounted) showToast(context, 'Profile saved');
     }
   }
 
-  Future<void> _deleteAccount(BuildContext context) async {
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
     final s = AppState.I;
-    final un = s.username;
+    final un = ref.read(profileViewModelProvider).value?.username ?? '';
     final ok = await confirmDialog(
       context,
       title: 'Delete your account?',
@@ -355,7 +359,7 @@ class SettingsView extends ConsumerWidget {
     );
     if (!ok || !context.mounted) return;
     showToast(context, 'Deleting your account…');
-    final err = await s.deleteAccount();
+    final err = await ref.read(profileViewModelProvider.notifier).deleteAccount();
     if (err != null && context.mounted) showToast(context, err, duration: const Duration(seconds: 4));
   }
 }

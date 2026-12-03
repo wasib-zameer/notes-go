@@ -237,32 +237,6 @@ class Note {
   Note copy() => Note.fromMap(id, toMap().map((k, v) => MapEntry(k, v is List ? List<String>.from(v) : v)));
 }
 
-class Profile {
-  final String uid;
-  String name;
-  String username;
-  String bio;
-  int since;
-
-  PageLook look;
-
-  Profile({required this.uid, this.name = '', this.username = '', this.bio = '', this.since = 0, PageLook? look})
-      : look = look ?? PageLook();
-
-  factory Profile.fromMap(String uid, Map<String, dynamic> m) => Profile(
-        uid: uid,
-        name: asStr(m['name']),
-        username: asStr(m['username']),
-        bio: asStr(m['bio']),
-        since: asInt(m['since']),
-        look: PageLook.fromMap(asMap(m['look'])),
-      );
-
-  Map<String, Object?> toMap() => {'name': name, 'username': username, 'bio': bio, 'since': since};
-
-  String get firstName => name.trim().split(RegExp(r'\s+')).first;
-}
-
 /// How a writer's public pages look (Pro): desk colour, title font and
 /// whether the "written in NotesGo" line shows.
 class PageLook {

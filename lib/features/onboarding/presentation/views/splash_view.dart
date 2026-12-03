@@ -2,26 +2,26 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../core/theme/app_theme.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/grain.dart';
-import '../core/widgets/icons.dart';
-import '../core/widgets/wobbly.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/grain.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
 
 /// Opening moment: two papers settle onto the desk, the logo lands and the
 /// rust squiggle is drawn underneath. Shown instantly when Reduce Motion is on.
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+class SplashView extends StatefulWidget {
+  const SplashView({super.key});
 
   /// How long the animation runs; the app waits at least this long.
   static const duration = Duration(milliseconds: 1500);
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  State<SplashView> createState() => _SplashViewState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: SplashScreen.duration);
+class _SplashViewState extends State<SplashView> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: SplashView.duration);
   bool _started = false;
 
   @override

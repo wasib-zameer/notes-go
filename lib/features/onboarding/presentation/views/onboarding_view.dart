@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/app_state.dart';
-import '../core/theme/app_theme.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/grain.dart';
-import '../core/widgets/icons.dart';
-import '../widgets/note_cards.dart';
-import '../core/widgets/wobbly.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/grain.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../../../widgets/note_cards.dart';
+import '../viewmodels/onboarding_viewmodel.dart';
 
 class _Page {
   final String title;
@@ -16,13 +17,13 @@ class _Page {
 }
 
 /// First-launch walkthrough: four tilted papers, swipe or tap Next.
-class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+class OnboardingView extends ConsumerStatefulWidget {
+  const OnboardingView({super.key});
   @override
-  State<OnboardingScreen> createState() => _OnboardingScreenState();
+  ConsumerState<OnboardingView> createState() => _OnboardingViewState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingViewState extends ConsumerState<OnboardingView> {
   final _pager = PageController();
   int page = 0;
 
@@ -57,7 +58,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _next() {
     if (page == pages.length - 1) {
-      AppState.I.finishOnboarding();
+      ref.read(onboardingViewModelProvider.notifier).finish();
       return;
     }
     if (MediaQuery.of(context).disableAnimations) {
@@ -84,7 +85,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     const Expanded(child: Align(alignment: Alignment.centerLeft, child: Logo(size: 28))),
                     if (!last)
                       Tap(
-                        onTap: () => AppState.I.finishOnboarding(),
+                        onTap: () => ref.read(onboardingViewModelProvider.notifier).finish(),
                         label: 'Skip the introduction',
                         child: SizedBox(
                           height: 44,

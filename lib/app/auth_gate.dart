@@ -1,21 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/app_state.dart';
-import '../screens/auth_screen.dart';
-import '../screens/onboarding_screen.dart';
-import '../screens/splash_screen.dart';
+import '../features/auth/data/auth_repository.dart';
+import '../features/auth/presentation/viewmodels/profile_viewmodel.dart';
+import '../features/auth/presentation/views/login_view.dart';
+import '../features/auth/presentation/views/setup_profile_view.dart';
+import '../features/onboarding/presentation/viewmodels/onboarding_viewmodel.dart';
+import '../features/onboarding/presentation/views/onboarding_view.dart';
+import '../features/onboarding/presentation/views/splash_view.dart';
 import 'shell/shell_view.dart';
 
 /// Decides between splash, onboarding, log in, pick-a-username and the app.
-class AuthGate extends StatefulWidget {
+class AuthGate extends ConsumerStatefulWidget {
   const AuthGate({super.key});
   @override
-  State<AuthGate> createState() => _AuthGateState();
+  ConsumerState<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
+class _AuthGateState extends ConsumerState<AuthGate> {
   bool _splashDone = false;
   Timer? _t;
 
@@ -23,7 +27,7 @@ class _AuthGateState extends State<AuthGate> {
   void initState() {
     super.initState();
     // Let the splash finish its little moment, even when Firebase is fast.
-    _t = Timer(SplashScreen.duration + const Duration(milliseconds: 250), () {
+    _t = Timer(SplashView.duration + const Duration(milliseconds: 250), () {
       if (mounted) setState(() => _splashDone = true);
     });
   }
@@ -36,16 +40,14 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
-        final s = AppState.I;
-        if (!_splashDone || !s.authReady) return const SplashScreen();
-        if (s.user == null) return s.onboarded ? const AuthScreen() : const OnboardingScreen();
-        if (!s.profileLoaded) return const SplashScreen();
-        if (s.profile == null) return const SetupProfileScreen();
-        return const Shell();
-      },
-    );
+    final auth = ref.watch(authStateProvider);
+    if (!_splashDone || !auth.hasValue) return const SplashView();
+    if (auth.value == null) {
+      return ref.watch(onboardingViewModelProvider) ? const LoginView() : const OnboardingView();
+    }
+    final profile = ref.watch(profileViewModelProvider);
+    if (profile.isLoading) return const SplashView();
+    if (profile.value == null) return const SetupProfileView();
+    return const Shell();
   }
 }

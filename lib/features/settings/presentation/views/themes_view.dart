@@ -8,10 +8,10 @@ import '../../../../core/widgets/common.dart';
 import '../../../../core/widgets/grain.dart';
 import '../../../../core/widgets/icons.dart';
 import '../../../../core/widgets/wobbly.dart';
-import '../../../../data/app_state.dart';
 import '../../../../data/models.dart';
 import '../../../../screens/pro_screen.dart';
 import '../../../../widgets/note_cards.dart';
+import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../../../pro/pro_provider.dart';
 import '../viewmodels/settings_viewmodel.dart';
 
@@ -44,211 +44,205 @@ class ThemesView extends ConsumerWidget {
     final theme = ref.watch(themeProvider);
     final pro = ref.watch(proProvider);
     final vm = ref.read(settingsViewModelProvider.notifier);
-    // The public page look is still on AppState's profile (Phase 6).
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
-        final c = NgTheme.colors(context);
-        final s = AppState.I;
-        final look = s.profile?.look ?? PageLook();
+    final look = ref.watch(profileViewModelProvider.select((p) => p.value?.look)) ?? PageLook();
+    final profileVm = ref.read(profileViewModelProvider.notifier);
+    final c = NgTheme.colors(context);
 
-        Future<void> pick(bool proOnly, String feature, void Function() apply) async {
-          if (proOnly && !await requirePro(context, feature: feature)) return;
-          apply();
-        }
+    Future<void> pick(bool proOnly, String feature, void Function() apply) async {
+      if (proOnly && !await requirePro(context, feature: feature)) return;
+      apply();
+    }
 
-        Future<void> pickLook(String feature, void Function(PageLook l) f) async {
-          if (!await requirePro(context, feature: feature)) return;
-          final l = PageLook(desk: look.desk, font: look.font, badge: look.badge);
-          f(l);
-          s.updateLook(l);
-        }
+    Future<void> pickLook(String feature, void Function(PageLook l) f) async {
+      if (!await requirePro(context, feature: feature)) return;
+      final l = PageLook(desk: look.desk, font: look.font, badge: look.badge);
+      f(l);
+      profileVm.updateLook(l);
+    }
 
-        final currentDesk = set.dark ? 'dark' : (pro ? set.desk : 'paper');
-        final currentPaper = set.defaultPaper.isEmpty ? '' : set.defaultPaper.toUpperCase();
-        final currentPattern = (set.defaultPattern == 'graph' || set.defaultPattern == 'dotted') && !pro
-            ? 'ruled'
-            : set.defaultPattern;
+    final currentDesk = set.dark ? 'dark' : (pro ? set.desk : 'paper');
+    final currentPaper = set.defaultPaper.isEmpty ? '' : set.defaultPaper.toUpperCase();
+    final currentPattern = (set.defaultPattern == 'graph' || set.defaultPattern == 'dotted') && !pro
+        ? 'ruled'
+        : set.defaultPattern;
 
-        return Scaffold(
-          body: Desk(
-            child: SafeArea(
-              child: Column(children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 16, 14, 4),
-                  child: Row(children: [
-                    IconBox(icon: NgIcons.back, label: 'Back', onTap: () => Navigator.maybePop(context)),
-                    const SizedBox(width: 12),
-                    Expanded(child: HandTitle('Themes & style', size: 30, height: 1)),
-                    if (!pro)
-                      NgButton(
-                        label: 'Unlock all',
-                        kind: BtnKind.rust,
-                        height: 38,
-                        fontSize: 13,
-                        weight: FontWeight.w700,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        onTap: () => requirePro(context),
-                      ),
-                  ]),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-                    children: [
-                      _LivePreview(defaultPaper: set.defaultPaper),
-                      const SizedBox(height: 26),
-
-                      _Section(title: 'App theme', sub: 'The desk under your notes'),
-                      _Grid(cols: 2, children: [
-                        for (final d in _desks)
-                          _Tile(
-                            label: d.$2,
-                            selected: currentDesk == d.$1,
-                            locked: d.$3 && !pro,
-                            previewHeight: 104,
-                            preview: _DeskPreview(
-                              palette: d.$1 == 'dark' ? NgPalette.dark : NgPalette.forDesk(d.$1),
-                              font: theme.titleFont,
-                            ),
-                            onTap: () => pick(d.$3, '${d.$2} theme', () => vm.setAppTheme(d.$1)),
-                          ),
-                      ]),
-                      const SizedBox(height: 26),
-
-                      _Section(title: 'Title font', sub: 'Headings, note titles and the logo line'),
-                      _Grid(cols: 3, children: [
-                        for (final f in _fonts)
-                          _Tile(
-                            label: f.$2,
-                            selected: theme.titleFont == f.$1,
-                            locked: f.$3 && !pro,
-                            previewHeight: 74,
-                            preview: _FontPreview(font: f.$1),
-                            onTap: () => pick(f.$3, '${f.$2} titles', () => vm.setTitleFont(f.$1)),
-                          ),
-                      ]),
-                      const SizedBox(height: 26),
-
-                      _Section(title: 'Note cards', sub: 'How notes sit on your home screen'),
-                      _Grid(cols: 3, children: [
-                        for (final k in _cards)
-                          _Tile(
-                            label: k.$2,
-                            selected: theme.cardStyle == k.$1,
-                            locked: k.$3 && !pro,
-                            previewHeight: 74,
-                            preview: _CardPreview(look: CardLook.byName(k.$1)),
-                            onTap: () => pick(k.$3, '${k.$2} cards', () => vm.setCardStyle(k.$1)),
-                          ),
-                      ]),
-                      const SizedBox(height: 26),
-
-                      _Section(title: 'New note paper', sub: 'The colour every new note starts on'),
-                      _Grid(cols: 4, gap: 10, children: [
-                        _Tile(
-                          label: 'Mix',
-                          selected: currentPaper.isEmpty,
-                          previewHeight: 54,
-                          compact: true,
-                          preview: const _MixPreview(),
-                          onTap: () => pick(false, '', () => vm.setDefaultPaper('')),
-                        ),
-                        for (final p in [...Ng.papers, ...Ng.proPapers])
-                          _Tile(
-                            label: p.name,
-                            selected: currentPaper == Ng.hex(p.color),
-                            locked: Ng.isProPaper(p.color) && !pro,
-                            previewHeight: 54,
-                            compact: true,
-                            preview: _PaperPreview(color: p.color),
-                            onTap: () => pick(
-                              Ng.isProPaper(p.color),
-                              '${p.name} paper',
-                              () => vm.setDefaultPaper(Ng.hex(p.color)),
-                            ),
-                          ),
-                      ]),
-                      const SizedBox(height: 26),
-
-                      _Section(title: 'New note lines', sub: 'Ruled, plain, graph or dotted paper'),
-                      _Grid(cols: 4, gap: 10, children: [
-                        for (final p in _patterns)
-                          _Tile(
-                            label: p.$2,
-                            selected: currentPattern == p.$1,
-                            locked: p.$3 && !pro,
-                            previewHeight: 64,
-                            compact: true,
-                            preview: _PatternPreview(pattern: p.$1),
-                            onTap: () => pick(p.$3, '${p.$2} paper', () => vm.setDefaultPattern(p.$1)),
-                          ),
-                      ]),
-                      const SizedBox(height: 26),
-
-                      _Section(
-                        title: 'Your public page',
-                        sub: 'What readers see on your page and shared notes',
-                        trailing: pro ? null : const ProTag(small: false),
-                      ),
-                      _Grid(cols: 3, gap: 10, children: [
-                        for (final d in _pageDesks)
-                          _Tile(
-                            label: d.$2,
-                            selected: look.desk == d.$1,
-                            locked: !pro,
-                            previewHeight: 74,
-                            compact: true,
-                            preview: _DeskPreview(palette: NgPalette.forDesk(d.$1), font: look.font, small: true),
-                            onTap: () => pickLook('Public page colours', (l) => l.desk = d.$1),
-                          ),
-                      ]),
-                      const SizedBox(height: 14),
-                      Text('Page title font', style: T.sans(size: 13, weight: FontWeight.w700, color: c.ink)),
-                      const SizedBox(height: 8),
-                      _Grid(cols: 3, children: [
-                        for (final f in _fonts)
-                          _Tile(
-                            label: f.$2,
-                            selected: look.font == f.$1,
-                            locked: !pro,
-                            previewHeight: 60,
-                            compact: true,
-                            preview: _FontPreview(font: f.$1),
-                            onTap: () => pickLook('Public page fonts', (l) => l.font = f.$1),
-                          ),
-                      ]),
-                      const SizedBox(height: 14),
-                      _SwitchRow(
-                        title: 'Show “written in NotesGo”',
-                        sub: 'The small line under your public notes',
-                        value: look.badge || !pro,
-                        onTap: () => pickLook('Hiding the NotesGo line', (l) => l.badge = !(look.badge || !pro)),
-                      ),
-                      const SizedBox(height: 26),
-
-                      _Section(title: 'Extras'),
-                      _SwitchRow(
-                        title: 'Paper texture',
-                        sub: 'Subtle grain behind your notes',
-                        value: set.grain,
-                        onTap: vm.toggleGrain,
-                      ),
-                      const SizedBox(height: 10),
-                      _SwitchRow(
-                        title: 'Bigger text & buttons',
-                        sub: 'Use larger sizes across the app',
-                        value: set.largeLayout,
-                        onTap: vm.toggleLargeLayout,
-                      ),
-                    ],
+    return Scaffold(
+      body: Desk(
+        child: SafeArea(
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 16, 14, 4),
+              child: Row(children: [
+                IconBox(icon: NgIcons.back, label: 'Back', onTap: () => Navigator.maybePop(context)),
+                const SizedBox(width: 12),
+                Expanded(child: HandTitle('Themes & style', size: 30, height: 1)),
+                if (!pro)
+                  NgButton(
+                    label: 'Unlock all',
+                    kind: BtnKind.rust,
+                    height: 38,
+                    fontSize: 13,
+                    weight: FontWeight.w700,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    onTap: () => requirePro(context),
                   ),
-                ),
               ]),
             ),
-          ),
-        );
-      },
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+                children: [
+                  _LivePreview(defaultPaper: set.defaultPaper),
+                  const SizedBox(height: 26),
+
+                  _Section(title: 'App theme', sub: 'The desk under your notes'),
+                  _Grid(cols: 2, children: [
+                    for (final d in _desks)
+                      _Tile(
+                        label: d.$2,
+                        selected: currentDesk == d.$1,
+                        locked: d.$3 && !pro,
+                        previewHeight: 104,
+                        preview: _DeskPreview(
+                          palette: d.$1 == 'dark' ? NgPalette.dark : NgPalette.forDesk(d.$1),
+                          font: theme.titleFont,
+                        ),
+                        onTap: () => pick(d.$3, '${d.$2} theme', () => vm.setAppTheme(d.$1)),
+                      ),
+                  ]),
+                  const SizedBox(height: 26),
+
+                  _Section(title: 'Title font', sub: 'Headings, note titles and the logo line'),
+                  _Grid(cols: 3, children: [
+                    for (final f in _fonts)
+                      _Tile(
+                        label: f.$2,
+                        selected: theme.titleFont == f.$1,
+                        locked: f.$3 && !pro,
+                        previewHeight: 74,
+                        preview: _FontPreview(font: f.$1),
+                        onTap: () => pick(f.$3, '${f.$2} titles', () => vm.setTitleFont(f.$1)),
+                      ),
+                  ]),
+                  const SizedBox(height: 26),
+
+                  _Section(title: 'Note cards', sub: 'How notes sit on your home screen'),
+                  _Grid(cols: 3, children: [
+                    for (final k in _cards)
+                      _Tile(
+                        label: k.$2,
+                        selected: theme.cardStyle == k.$1,
+                        locked: k.$3 && !pro,
+                        previewHeight: 74,
+                        preview: _CardPreview(look: CardLook.byName(k.$1)),
+                        onTap: () => pick(k.$3, '${k.$2} cards', () => vm.setCardStyle(k.$1)),
+                      ),
+                  ]),
+                  const SizedBox(height: 26),
+
+                  _Section(title: 'New note paper', sub: 'The colour every new note starts on'),
+                  _Grid(cols: 4, gap: 10, children: [
+                    _Tile(
+                      label: 'Mix',
+                      selected: currentPaper.isEmpty,
+                      previewHeight: 54,
+                      compact: true,
+                      preview: const _MixPreview(),
+                      onTap: () => pick(false, '', () => vm.setDefaultPaper('')),
+                    ),
+                    for (final p in [...Ng.papers, ...Ng.proPapers])
+                      _Tile(
+                        label: p.name,
+                        selected: currentPaper == Ng.hex(p.color),
+                        locked: Ng.isProPaper(p.color) && !pro,
+                        previewHeight: 54,
+                        compact: true,
+                        preview: _PaperPreview(color: p.color),
+                        onTap: () => pick(
+                          Ng.isProPaper(p.color),
+                          '${p.name} paper',
+                          () => vm.setDefaultPaper(Ng.hex(p.color)),
+                        ),
+                      ),
+                  ]),
+                  const SizedBox(height: 26),
+
+                  _Section(title: 'New note lines', sub: 'Ruled, plain, graph or dotted paper'),
+                  _Grid(cols: 4, gap: 10, children: [
+                    for (final p in _patterns)
+                      _Tile(
+                        label: p.$2,
+                        selected: currentPattern == p.$1,
+                        locked: p.$3 && !pro,
+                        previewHeight: 64,
+                        compact: true,
+                        preview: _PatternPreview(pattern: p.$1),
+                        onTap: () => pick(p.$3, '${p.$2} paper', () => vm.setDefaultPattern(p.$1)),
+                      ),
+                  ]),
+                  const SizedBox(height: 26),
+
+                  _Section(
+                    title: 'Your public page',
+                    sub: 'What readers see on your page and shared notes',
+                    trailing: pro ? null : const ProTag(small: false),
+                  ),
+                  _Grid(cols: 3, gap: 10, children: [
+                    for (final d in _pageDesks)
+                      _Tile(
+                        label: d.$2,
+                        selected: look.desk == d.$1,
+                        locked: !pro,
+                        previewHeight: 74,
+                        compact: true,
+                        preview: _DeskPreview(palette: NgPalette.forDesk(d.$1), font: look.font, small: true),
+                        onTap: () => pickLook('Public page colours', (l) => l.desk = d.$1),
+                      ),
+                  ]),
+                  const SizedBox(height: 14),
+                  Text('Page title font', style: T.sans(size: 13, weight: FontWeight.w700, color: c.ink)),
+                  const SizedBox(height: 8),
+                  _Grid(cols: 3, children: [
+                    for (final f in _fonts)
+                      _Tile(
+                        label: f.$2,
+                        selected: look.font == f.$1,
+                        locked: !pro,
+                        previewHeight: 60,
+                        compact: true,
+                        preview: _FontPreview(font: f.$1),
+                        onTap: () => pickLook('Public page fonts', (l) => l.font = f.$1),
+                      ),
+                  ]),
+                  const SizedBox(height: 14),
+                  _SwitchRow(
+                    title: 'Show “written in NotesGo”',
+                    sub: 'The small line under your public notes',
+                    value: look.badge || !pro,
+                    onTap: () => pickLook('Hiding the NotesGo line', (l) => l.badge = !(look.badge || !pro)),
+                  ),
+                  const SizedBox(height: 26),
+
+                  _Section(title: 'Extras'),
+                  _SwitchRow(
+                    title: 'Paper texture',
+                    sub: 'Subtle grain behind your notes',
+                    value: set.grain,
+                    onTap: vm.toggleGrain,
+                  ),
+                  const SizedBox(height: 10),
+                  _SwitchRow(
+                    title: 'Bigger text & buttons',
+                    sub: 'Use larger sizes across the app',
+                    value: set.largeLayout,
+                    onTap: vm.toggleLargeLayout,
+                  ),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

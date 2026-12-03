@@ -288,7 +288,7 @@ Providers live in the same file as the class they provide.
 |---|---|---|
 | 0 Baseline | ✅ (analyze baseline: 14 infos, 0 warnings, 0 errors) | `cc9a5fe` · tag `pre-refactor` |
 | 1 Core + Riverpod | ✅ | `f647f00` |
-| 2 Core services | ⬜ | |
+| 2 Core services | ✅ | `4e789c7` |
 | 3 Settings + theme | ⬜ | |
 | 4 Auth + onboarding | ⬜ | |
 | 5 Notes | ⬜ | |

@@ -4,8 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/config/app_config.dart';
 import '../data/app_state.dart';
-import '../core/services/billing/billing_stub.dart' if (dart.library.io) '../core/services/billing/billing_store.dart';
-import '../core/services/billing/billing_types.dart';
+import '../core/services/billing/billing_service.dart';
 
 /// NotesGo Pro: loads prices from Google Play, buys, restores, and keeps
 /// [AppState.pro] in step with what the store says this account owns.
@@ -13,7 +12,7 @@ class ProService extends ChangeNotifier {
   ProService._();
   static final ProService I = ProService._();
 
-  final ProStore _store = createProStore();
+  final ProStore _store = BillingService.I;
   StreamSubscription<ProEvent>? _sub;
 
   bool available = false;

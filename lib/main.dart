@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_database/firebase_database.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -10,6 +8,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'app/app.dart';
 import 'app/shell/shell_view.dart';
 import 'core/services/ads/ads_service.dart';
+import 'core/services/firebase/database_service.dart';
 import 'data/app_state.dart';
 import 'firebase_options.dart';
 import 'screens/editor_screen.dart';
@@ -22,11 +21,8 @@ Future<void> main() async {
   String? setupError;
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-    if (!kIsWeb) {
-      // Notes are written to the phone first and synced when online.
-      FirebaseDatabase.instance.setPersistenceEnabled(true);
-      FirebaseDatabase.instance.setPersistenceCacheSizeBytes(50 * 1024 * 1024);
-    }
+    // Notes are written to the phone first and synced when online.
+    DatabaseService.I.enablePersistence();
     await AppState.I.init();
     // Reminders ring as local notifications on this phone.
     ReminderService.I.openNote = (id) => ReminderService.navigatorKey.currentState

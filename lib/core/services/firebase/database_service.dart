@@ -1,0 +1,50 @@
+import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// The Realtime Database: offline persistence, keepSynced, references and
+/// multi-path updates. Paths stay exactly as they are (see AppState).
+class DatabaseService {
+  DatabaseService._();
+  static final DatabaseService I = DatabaseService._();
+
+  FirebaseDatabase get db => FirebaseDatabase.instance;
+
+  DatabaseReference get root => db.ref();
+
+  DatabaseReference ref(String path) => db.ref(path);
+
+  /// Phones only: notes are written to the phone first and synced when
+  /// online. Call once, right after Firebase.initializeApp.
+  void enablePersistence() {
+    if (kIsWeb) return;
+    db.setPersistenceEnabled(true);
+    db.setPersistenceCacheSizeBytes(50 * 1024 * 1024);
+  }
+
+  /// Keeps [path] cached on the phone even when nothing listens to it.
+  void keepSynced(String path, bool on) {
+    if (kIsWeb) return;
+    try {
+      ref(path).keepSynced(on).catchError((Object _) {});
+    } catch (_) {}
+  }
+
+  /// true while the phone is connected to the database.
+  Stream<bool> connected() => ref('.info/connected').onValue.map((e) => e.snapshot.value == true);
+
+  /// Writes several paths at once (null removes a path).
+  Future<void> update(Map<String, Object?> paths) => root.update(paths);
+
+  /// A new push key under [path], made locally (works offline).
+  String? newKey(String path) => ref(path).push().key;
+
+  /// Drops and re-opens the connection so queued writes go out now.
+  void syncNow() {
+    try {
+      db.goOffline().then((_) => db.goOnline()).catchError((Object _) {});
+    } catch (_) {}
+  }
+}
+
+final databaseServiceProvider = Provider<DatabaseService>((ref) => DatabaseService.I);

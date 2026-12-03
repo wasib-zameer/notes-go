@@ -4,10 +4,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/config/app_config.dart';
+import '../core/services/firebase/auth_service.dart';
+import '../core/services/firebase/database_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/text.dart';
 import 'models.dart';
@@ -27,9 +28,9 @@ class AppState extends ChangeNotifier {
   AppState._();
   static final AppState I = AppState._();
 
-  FirebaseAuth get _auth => FirebaseAuth.instance;
-  FirebaseDatabase get _db => FirebaseDatabase.instance;
-  DatabaseReference get _root => _db.ref();
+  AuthService get _auth => AuthService.I;
+  DatabaseService get _db => DatabaseService.I;
+  DatabaseReference get _root => _db.root;
 
   User? user;
   bool authReady = false;
@@ -85,7 +86,7 @@ class AppState extends ChangeNotifier {
 
   SharedPreferences? _prefs;
   StreamSubscription<User?>? _authSub;
-  StreamSubscription<DatabaseEvent>? _connSub;
+  StreamSubscription<bool>? _connSub;
   final List<StreamSubscription<DatabaseEvent>> _userSubs = [];
   bool _purged = false;
 
@@ -114,8 +115,8 @@ class AppState extends ChangeNotifier {
       proProduct = p.getString('ng.proProduct') ?? '';
       proDebug = p.getBool('ng.proDebug') ?? false;
     } catch (_) {}
-    _connSub = _db.ref('.info/connected').onValue.listen((e) {
-      connected = e.snapshot.value == true;
+    _connSub = _db.connected().listen((c) {
+      connected = c;
       notifyListeners();
     });
     _authSub = _auth.authStateChanges().listen(_onUser);
@@ -156,7 +157,7 @@ class AppState extends ChangeNotifier {
     if (p == null) return;
     p.look = look;
     notifyListeners();
-    _track(_root.update({
+    _track(_db.update({
       'users/$uid/profile/look': look.toMap(),
       'profiles/${p.username}/look': look.toMap(),
     }));
@@ -252,10 +253,8 @@ class AppState extends ChangeNotifier {
   }
 
   void _applyKeepSynced() {
-    if (kIsWeb || user == null) return;
-    try {
-      _root.child('users/$uid/notes').keepSynced(settings.keepOffline).catchError((Object _) {});
-    } catch (_) {}
+    if (user == null) return;
+    _db.keepSynced('users/$uid/notes', settings.keepOffline);
   }
 
   void _cacheSettings() {
@@ -297,48 +296,14 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  void syncNow() {
-    try {
-      _db.goOffline().then((_) => _db.goOnline()).catchError((Object _) {});
-    } catch (_) {}
-  }
+  void syncNow() => _db.syncNow();
 
   // ─────────────────────────── auth ───────────────────────────
 
-  Future<void> signInWithGoogle() async {
-    if (kIsWeb) {
-      await _auth.signInWithPopup(GoogleAuthProvider());
-      return;
-    }
-    final account = await GoogleSignIn().signIn();
-    if (account == null) return; // cancelled
-    final ga = await account.authentication;
-    final cred = GoogleAuthProvider.credential(idToken: ga.idToken, accessToken: ga.accessToken);
-    await _auth.signInWithCredential(cred);
-  }
+  /// Throws on failure (the sign-in screen shows the error code).
+  Future<void> signInWithGoogle() => _auth.signInWithGoogle();
 
-  Future<void> _reauth() async {
-    final u = _auth.currentUser;
-    if (u == null) return;
-    if (kIsWeb) {
-      await u.reauthenticateWithPopup(GoogleAuthProvider());
-      return;
-    }
-    final account = await GoogleSignIn().signIn();
-    if (account == null) throw Exception('Cancelled');
-    final ga = await account.authentication;
-    await u.reauthenticateWithCredential(
-        GoogleAuthProvider.credential(idToken: ga.idToken, accessToken: ga.accessToken));
-  }
-
-  Future<void> signOut() async {
-    if (!kIsWeb) {
-      try {
-        await GoogleSignIn().signOut();
-      } catch (_) {}
-    }
-    await _auth.signOut();
-  }
+  Future<void> signOut() => _auth.signOut();
 
   // ─────────────────────────── profile ───────────────────────────
 
@@ -390,7 +355,7 @@ class AppState extends ChangeNotifier {
       up['publicNotes/${p.username}/${n.slug}/authorName'] = p.name;
     }
     notifyListeners();
-    _track(_root.update(up));
+    _track(_db.update(up));
   }
 
   // ─────────────────────────── settings ───────────────────────────
@@ -430,7 +395,7 @@ class AppState extends ChangeNotifier {
 
   /// A fresh, unsaved note with the next paper colour.
   Note draftNote({String title = ''}) {
-    final id = _root.child('users/$uid/notes').push().key ??
+    final id = _db.newKey('users/$uid/notes') ??
         DateTime.now().microsecondsSinceEpoch.toString();
     final now = DateTime.now().millisecondsSinceEpoch;
     // Default paper from Themes & style (Pro papers only while Pro).
@@ -468,7 +433,7 @@ class AppState extends ChangeNotifier {
       notes.insert(0, n);
     }
     notifyListeners();
-    _track(_root.update(up));
+    _track(_db.update(up));
   }
 
   Map<String, Object?> _publicPaths(Note n) {
@@ -557,7 +522,7 @@ class AppState extends ChangeNotifier {
     n.publishedAt = 0;
     up['users/$uid/notes/${n.id}'] = n.toMap();
     notifyListeners();
-    _track(_root.update(up));
+    _track(_db.update(up));
   }
 
   void trash(Note n) {
@@ -586,7 +551,7 @@ class AppState extends ChangeNotifier {
     if (up.isEmpty) return;
     notes.removeWhere((x) => x.isTrashed);
     notifyListeners();
-    _track(_root.update(up));
+    _track(_db.update(up));
   }
 
   void _purgeOldTrash() {
@@ -595,7 +560,7 @@ class AppState extends ChangeNotifier {
     for (final n in notes.where((n) => n.isTrashed && n.trashedAt < cutoff)) {
       up['users/$uid/notes/${n.id}'] = null;
     }
-    if (up.isNotEmpty) _track(_root.update(up));
+    if (up.isNotEmpty) _track(_db.update(up));
   }
 
   /// Deletes all data, then the Firebase account.
@@ -615,17 +580,8 @@ class AppState extends ChangeNotifier {
         up['usernames/$un'] = null;
       }
       up['users/${u.uid}'] = null;
-      await _root.update(up);
-      try {
-        await u.delete();
-      } on FirebaseAuthException catch (e) {
-        if (e.code == 'requires-recent-login') {
-          await _reauth();
-          await _auth.currentUser?.delete();
-        } else {
-          rethrow;
-        }
-      }
+      await _db.update(up);
+      await _auth.deleteUser(u);
       await signOut();
       return null;
     } catch (e) {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show Size;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/app_state.dart';
 import '../../../app/shell/shell_view.dart' show kTabBarHeight;
@@ -92,6 +93,8 @@ class AdsService {
     return h / (scale <= 0 ? 1 : scale);
   }
 }
+
+final adsServiceProvider = Provider<AdsService>((ref) => AdsService.I);
 
 /// Sits above the whole app (outside the UI scaling, so the ad's native
 /// view lines up), just above the tab bar.

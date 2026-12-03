@@ -9,8 +9,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../theme/ng_theme.dart';
-import 'text.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/text.dart';
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

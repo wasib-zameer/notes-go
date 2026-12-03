@@ -2,16 +2,16 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatf
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../config.dart';
+import '../core/config/app_config.dart';
 import '../data/app_state.dart';
-import '../services/billing_types.dart';
+import '../core/services/billing/billing_types.dart';
 import '../services/pro_service.dart';
-import '../theme/ng_theme.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
-import '../widgets/wobbly.dart';
-import 'shell.dart';
+import '../core/theme/app_theme.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
+import '../core/widgets/wobbly.dart';
+import '../app/shell/shell_view.dart';
 
 /// Opens NotesGo Pro if needed. Returns true when the user is (now) Pro.
 Future<bool> requirePro(BuildContext context, {String? feature}) async {

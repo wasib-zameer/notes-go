@@ -2,18 +2,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../config.dart';
+import '../core/config/app_config.dart';
 import '../data/app_state.dart';
-import '../theme/ng_theme.dart';
-import '../util/export.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/export.dart';
 import '../util/reminders.dart';
-import '../widgets/common.dart';
-import '../widgets/icons.dart';
-import '../widgets/wobbly.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/icons.dart';
+import '../core/widgets/wobbly.dart';
 import 'author_screen.dart';
 import 'pro_screen.dart';
 import 'themes_screen.dart';
-import 'shell.dart';
+import '../app/shell/shell_view.dart';
 import 'trash_screen.dart';
 
 class SettingsScreen extends StatelessWidget {

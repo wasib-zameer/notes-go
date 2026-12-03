@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../theme/ng_theme.dart';
+import '../core/theme/app_theme.dart';
 import '../util/reminders.dart';
-import 'common.dart';
-import 'icons.dart';
-import 'wobbly.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/icons.dart';
+import '../core/widgets/wobbly.dart';
 
 /// "Remind me" sheet: quick picks, a custom date & time, and repeat.
 /// Changes [note] in place and calls [onChanged] so the caller saves it.

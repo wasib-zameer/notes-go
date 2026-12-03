@@ -7,7 +7,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
-import '../data/models.dart';
+import '../../data/models.dart';
 import 'text.dart';
 
 String noteMarkdown(Note n) {

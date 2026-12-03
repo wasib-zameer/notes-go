@@ -7,9 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config.dart';
-import '../theme/ng_theme.dart';
-import '../util/text.dart';
+import '../core/config/app_config.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/text.dart';
 import 'models.dart';
 
 /// Single source of truth for the signed-in user's data.

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
-import '../config.dart';
+import '../../config/app_config.dart';
 import 'ads_types.dart';
 
 BannerSource createBannerSource() {

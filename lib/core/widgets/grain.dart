@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../theme/ng_theme.dart';
+import '../theme/app_theme.dart';
 
 /// The paper "desk" background: base colour + two layers of tiny dots
 /// (6px and 9px grids), switched off by the "Paper texture" setting.

@@ -6,20 +6,20 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../theme/ng_theme.dart';
-import '../util/export.dart';
-import '../util/markdown.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/export.dart';
+import '../core/utils/markdown.dart';
 import '../util/reminders.dart';
 import '../util/templates.dart';
-import '../util/text.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
+import '../core/utils/text.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
 import '../widgets/reminder_sheet.dart';
-import '../widgets/wobbly.dart';
+import '../core/widgets/wobbly.dart';
 import 'pro_screen.dart';
 import 'public_note_screen.dart';
-import 'shell.dart';
+import '../app/shell/shell_view.dart';
 
 class EditorScreen extends StatefulWidget {
   final String? noteId;

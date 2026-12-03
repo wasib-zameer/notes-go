@@ -2,11 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/ng_theme.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
-import '../widgets/wobbly.dart';
+import '../core/theme/app_theme.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
+import '../core/widgets/wobbly.dart';
 
 /// Opening moment: two papers settle onto the desk, the logo lands and the
 /// rust squiggle is drawn underneath. Shown instantly when Reduce Motion is on.

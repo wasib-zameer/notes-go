@@ -5,16 +5,16 @@ import 'package:flutter/services.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../theme/ng_theme.dart';
-import '../util/text.dart';
-import '../widgets/common.dart';
-import '../widgets/icons.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/text.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/icons.dart';
 import '../widgets/note_cards.dart';
-import '../widgets/wobbly.dart';
+import '../core/widgets/wobbly.dart';
 import 'author_screen.dart';
 import 'pro_screen.dart';
 import 'public_note_screen.dart';
-import 'shell.dart';
+import '../app/shell/shell_view.dart';
 
 class PublishedScreen extends StatefulWidget {
   const PublishedScreen({super.key});

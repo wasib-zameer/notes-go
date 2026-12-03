@@ -1,7 +1,7 @@
 import 'dart:ui' show Color;
 
-import '../theme/ng_theme.dart';
-import '../util/text.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/text.dart';
 
 Map<String, dynamic> asMap(Object? v) {
   if (v is Map) return v.map((k, val) => MapEntry(k.toString(), val));

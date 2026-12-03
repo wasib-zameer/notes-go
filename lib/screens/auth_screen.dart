@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
 import '../data/app_state.dart';
-import '../theme/ng_theme.dart';
-import '../util/text.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
-import '../widgets/wobbly.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/text.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
+import '../core/widgets/wobbly.dart';
 
 /// Three tilted notes from the design's log-in collage.
 class _Collage extends StatelessWidget {

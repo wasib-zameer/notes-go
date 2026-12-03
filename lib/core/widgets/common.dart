@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../services/ads_service.dart';
-import '../theme/ng_theme.dart';
+import '../services/ads/ads_service.dart';
+import '../theme/app_theme.dart';
 import 'grain.dart';
 import 'icons.dart';
 import 'wobbly.dart';

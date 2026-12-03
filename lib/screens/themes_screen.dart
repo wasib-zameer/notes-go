@@ -3,12 +3,12 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../theme/ng_theme.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
+import '../core/theme/app_theme.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
 import '../widgets/note_cards.dart';
-import '../widgets/wobbly.dart';
+import '../core/widgets/wobbly.dart';
 import 'pro_screen.dart';
 
 /// Themes & style: every look setting in one place, shown as a grid of

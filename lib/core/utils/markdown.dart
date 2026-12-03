@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import '../theme/ng_theme.dart';
+import '../theme/app_theme.dart';
 import '../widgets/wobbly.dart';
 
 // ───────────────────────────── inline ─────────────────────────────

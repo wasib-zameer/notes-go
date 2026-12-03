@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../services/ads_service.dart';
-import '../theme/ng_theme.dart';
-import '../util/text.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
+import '../core/services/ads/ads_service.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/text.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
 import '../widgets/note_cards.dart';
-import '../widgets/wobbly.dart';
+import '../core/widgets/wobbly.dart';
 import 'editor_screen.dart';
-import 'shell.dart';
+import '../app/shell/shell_view.dart';
 import 'trash_screen.dart';
 
 /// Home filter: all / private / public / fav / folder:<name> / tag:<name>.

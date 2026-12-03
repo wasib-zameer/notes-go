@@ -3,9 +3,9 @@ import 'dart:ui' show Size;
 
 import 'package:flutter/material.dart';
 
-import '../data/app_state.dart';
-import '../screens/shell.dart' show kTabBarHeight;
-import '../theme/ng_theme.dart';
+import '../../../data/app_state.dart';
+import '../../../app/shell/shell_view.dart' show kTabBarHeight;
+import '../../theme/app_theme.dart';
 import 'ads_stub.dart' if (dart.library.io) 'ads_mobile.dart';
 import 'ads_types.dart';
 

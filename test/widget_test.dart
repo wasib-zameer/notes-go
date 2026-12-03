@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes_go/util/text.dart';
+import 'package:notes_go/core/utils/text.dart';
 
 void main() {
   test('slugify makes clean public slugs', () {

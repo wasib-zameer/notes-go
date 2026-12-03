@@ -3,15 +3,15 @@ import 'package:flutter/services.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../theme/ng_theme.dart';
-import '../util/text.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/text.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
 import '../widgets/page_look.dart';
-import '../widgets/wobbly.dart';
+import '../core/widgets/wobbly.dart';
 import 'public_note_screen.dart';
-import 'shell.dart';
+import '../app/shell/shell_view.dart';
 
 /// Public author page: notesgo/@username.
 class AuthorScreen extends StatefulWidget {

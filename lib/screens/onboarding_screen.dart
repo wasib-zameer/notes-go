@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
-import '../theme/ng_theme.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
+import '../core/theme/app_theme.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
 import '../widgets/note_cards.dart';
-import '../widgets/wobbly.dart';
+import '../core/widgets/wobbly.dart';
 
 class _Page {
   final String title;

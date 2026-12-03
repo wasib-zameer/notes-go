@@ -2,20 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../config.dart';
+import '../core/config/app_config.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../theme/ng_theme.dart';
-import '../util/export.dart';
-import '../util/markdown.dart';
-import '../util/text.dart';
-import '../widgets/common.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
+import '../core/theme/app_theme.dart';
+import '../core/utils/export.dart';
+import '../core/utils/markdown.dart';
+import '../core/utils/text.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/grain.dart';
+import '../core/widgets/icons.dart';
 import '../widgets/page_look.dart';
-import '../widgets/wobbly.dart';
+import '../core/widgets/wobbly.dart';
 import 'author_screen.dart';
-import 'shell.dart';
+import '../app/shell/shell_view.dart';
 
 Future<void> openLink(String url) async {
   final uri = Uri.tryParse(url);

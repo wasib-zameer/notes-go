@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../services/ads_service.dart';
-import '../theme/ng_theme.dart';
-import '../widgets/grain.dart';
-import '../widgets/icons.dart';
-import '../widgets/wobbly.dart';
-import 'home_screen.dart';
-import 'published_screen.dart';
-import 'search_screen.dart';
-import 'settings_screen.dart';
+import '../../core/services/ads/ads_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/grain.dart';
+import '../../core/widgets/icons.dart';
+import '../../core/widgets/wobbly.dart';
+import '../../screens/home_screen.dart';
+import '../../screens/published_screen.dart';
+import '../../screens/search_screen.dart';
+import '../../screens/settings_screen.dart';
 
 /// Pushes a page instantly ("state changes are instant — no animation").
 Route<T> instantRoute<T>(Widget page) => PageRouteBuilder<T>(

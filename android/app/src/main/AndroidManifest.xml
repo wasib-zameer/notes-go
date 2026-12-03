@@ -32,11 +32,10 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- AdMob App ID. This is Google's TEST id — replace it with your own
-             (AdMob → Apps → App settings → App ID) before publishing. -->
+        <!-- AdMob App ID (NotesGo) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713"/>
+            android:value="ca-app-pub-9889452025818043~9217523113"/>
         <!-- Reminders: ring at the scheduled time and come back after a restart -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">

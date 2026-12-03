@@ -221,7 +221,9 @@ class ReminderService with WidgetsBindingObserver {
       rings.sort((a, b) => a.$1.compareTo(b.$1));
       final mode = await _scheduleMode();
       var id = 1;
-      for (final r in rings.take(300)) {
+      // iOS keeps only the 64 soonest pending notifications; Android allows ~500.
+      final cap = defaultTargetPlatform == TargetPlatform.iOS ? 60 : 300;
+      for (final r in rings.take(cap)) {
         final n = r.$2;
         final body = n.snippet.isEmpty ? 'Tap to open your note' : plainSnippet(n.content, 120);
         await _plugin.zonedSchedule(

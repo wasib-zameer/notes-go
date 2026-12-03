@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/widgets.dart' show Rect, Offset, WidgetsBinding;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
@@ -16,8 +17,18 @@ String noteMarkdown(Note n) {
 
 String noteFileBase(Note n) => slugify(n.displayTitle);
 
+/// iPad needs an anchor for the share popover; use the middle of the screen.
+Rect? _shareOrigin() {
+  final views = WidgetsBinding.instance.platformDispatcher.views;
+  if (views.isEmpty) return null;
+  final v = views.first;
+  final size = v.physicalSize / v.devicePixelRatio;
+  return Rect.fromCenter(center: Offset(size.width / 2, size.height / 2), width: 1, height: 1);
+}
+
 Future<void> _shareBytes(Uint8List bytes, String name, String mime) async {
-  await Share.shareXFiles([XFile.fromData(bytes, name: name, mimeType: mime)], subject: name);
+  await Share.shareXFiles([XFile.fromData(bytes, name: name, mimeType: mime)],
+      subject: name, sharePositionOrigin: _shareOrigin());
 }
 
 Future<String> exportMarkdown(Note n) async {
@@ -92,4 +103,5 @@ Future<String> exportAll(List<Note> notes) async {
   return name;
 }
 
-Future<void> shareText(String text, {String? subject}) => Share.share(text, subject: subject);
+Future<void> shareText(String text, {String? subject}) =>
+    Share.share(text, subject: subject, sharePositionOrigin: _shareOrigin());

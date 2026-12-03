@@ -15,6 +15,30 @@
       },
       "oauth_client": [
         {
+          "client_id": "917970434850-8hfhauvh9b23kqrk43j3hjc9qq0o7rq0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.notesgo.app",
+            "certificate_hash": "14f60332a371ce7d50c804b0739d6c0604f70d80"
+          }
+        },
+        {
+          "client_id": "917970434850-b84regv6fvk15qglhtlt197eulb718j0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.notesgo.app",
+            "certificate_hash": "5a7e54817af138a5b4b8755945f31fe3e17f6236"
+          }
+        },
+        {
+          "client_id": "917970434850-hv9tqohr0efb7eh4ndme78305lcduttd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.notesgo.app",
+            "certificate_hash": "8c739c10a27a9f6df1692879bf12c842370d3ce1"
+          }
+        },
+        {
           "client_id": "917970434850-mkchpo09k80bg9gh5op5ubth0prc1qd5.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

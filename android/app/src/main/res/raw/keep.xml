@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The reminder status-bar icon is only referenced by name from Dart, so the
-     release resource shrinker would delete it and notifications would fail. -->
+     release resource shrinker would delete it and notifications would fail. The Google sign-in / Firebase strings are
+     also looked up by name, so keep them too. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_notesgo" />
+    tools:keep="@drawable/ic_stat_notesgo,@string/default_web_client_id,@string/google_app_id" />

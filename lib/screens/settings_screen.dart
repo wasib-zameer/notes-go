@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import '../data/app_state.dart';
@@ -259,6 +260,17 @@ class SettingsScreen extends StatelessWidget {
                       onTap: () => _deleteAccount(context),
                     ),
                   ]),
+                  const SizedBox(height: 22),
+                  _section(context, 'About', Wob.a, [
+                    _Row(title: 'Privacy Policy', onTap: () => _open(kPrivacyUrl)),
+                    _Row(title: 'Terms of Use', onTap: () => _open(kTermsUrl)),
+                    _Row(
+                      title: 'Contact & feedback',
+                      trailing: Text(kSupportEmail,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: T.sans(size: 13, color: c.pencil)),
+                      onTap: () => _open('mailto:$kSupportEmail?subject=NotesGo%20feedback'),
+                    ),
+                  ]),
                   const SizedBox(height: 18),
                   Text('NotesGo $kAppVersion · made with paper & patience',
                       textAlign: TextAlign.center, style: T.sans(size: 12, color: c.pencil)),
@@ -270,6 +282,9 @@ class SettingsScreen extends StatelessWidget {
       },
     );
   }
+
+  static Future<void> _open(String url) =>
+      launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
   Widget _section(BuildContext context, String title, Wob v, List<Widget> rows) =>
       settingsSection(context, title, v, rows);

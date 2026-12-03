@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../config.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../theme/ng_theme.dart';
@@ -293,8 +294,35 @@ class _PublicNoteScreenState extends State<PublicNoteScreen> {
             ),
           ),
         ],
+        if (widget.ownerNote == null) ...[
+          const SizedBox(height: 14),
+          Center(
+            child: Tap(
+              onTap: _report,
+              label: 'Report this note',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                child: Text('Report this note',
+                    style: T.sans(
+                        size: 12, color: c.pencil, decoration: TextDecoration.underline, decorationColor: c.pencil)),
+              ),
+            ),
+          ),
+        ],
       ],
     );
+  }
+
+  /// Opens an email to us with the note's link filled in (UGC reporting).
+  void _report() {
+    final uri = Uri(
+      scheme: 'mailto',
+      path: kSupportEmail,
+      query: 'subject=${Uri.encodeComponent('Report a NotesGo note')}'
+          '&body=${Uri.encodeComponent('Note: ${AppState.https(link)}\n\nWhat is wrong with this note?\n')}',
+    );
+    // On the web, open the mail app from this tab instead of a blank new tab.
+    launchUrl(uri, mode: LaunchMode.externalApplication, webOnlyWindowName: '_self');
   }
 
   Widget _gate(BuildContext context, NgPalette c, PublicNote n) {

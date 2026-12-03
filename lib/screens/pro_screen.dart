@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -167,7 +168,7 @@ class _ProScreenState extends State<ProScreen> {
                         _proActive(context, c)
                       else ...[
                         if (!s.available)
-                          _note(c, 'Purchases aren’t available here. Install NotesGo from Google Play on your phone to upgrade.')
+                          _note(c, 'Purchases aren’t available here. Install the NotesGo app on your phone to upgrade.')
                         else if (s.loading)
                           _note(c, 'Loading prices…')
                         else if (products.isEmpty)
@@ -211,11 +212,18 @@ class _ProScreenState extends State<ProScreen> {
                           ),
                         ),
                         Text(
-                          'Subscriptions renew automatically until you cancel in Google Play → Payments & subscriptions. '
+                          'Subscriptions renew automatically until you cancel in '
+                          '${_isIos ? 'Settings → Apple ID → Subscriptions' : 'Google Play → Payments & subscriptions'}. '
                           'Lifetime is a single payment.',
                           textAlign: TextAlign.center,
                           style: T.sans(size: 12, height: 1.5, color: c.pencil),
                         ),
+                        const SizedBox(height: 4),
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          _legal(c, 'Terms of Use', kTermsUrl),
+                          Text('·', style: T.sans(size: 12, color: c.pencil)),
+                          _legal(c, 'Privacy Policy', kPrivacyUrl),
+                        ]),
                       ],
                     ],
                   ),
@@ -227,6 +235,18 @@ class _ProScreenState extends State<ProScreen> {
       },
     );
   }
+
+  static bool get _isIos => defaultTargetPlatform == TargetPlatform.iOS;
+
+  Widget _legal(NgPalette c, String label, String url) => Tap(
+        onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+        label: label,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+          child: Text(label,
+              style: T.sans(size: 12, color: c.pencil, decoration: TextDecoration.underline, decorationColor: c.pencil)),
+        ),
+      );
 
   Widget _note(NgPalette c, String text) => WobBox(
         variant: Wob.b,
@@ -312,7 +332,9 @@ class _ProScreenState extends State<ProScreen> {
           label: 'Manage subscription',
           variant: Wob.b,
           onTap: () => launchUrl(
-            Uri.parse('https://play.google.com/store/account/subscriptions?package=com.notesgo.app'),
+            Uri.parse(_isIos
+                ? 'https://apps.apple.com/account/subscriptions'
+                : 'https://play.google.com/store/account/subscriptions?package=com.notesgo.app'),
             mode: LaunchMode.externalApplication,
           ),
         ),

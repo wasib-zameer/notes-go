@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../data/app_state.dart';
 import '../theme/ng_theme.dart';
@@ -77,9 +78,19 @@ class _AuthFrame extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 34, 24, 28),
-                children: children,
+              // Vertically centred; still scrolls on small screens / with the keyboard up.
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: (box.maxHeight - 56).clamp(0.0, double.infinity)),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -104,6 +115,15 @@ class _AuthScreenState extends State<AuthScreen> {
       await AppState.I.signInWithGoogle();
     } on FirebaseAuthException catch (e) {
       if (mounted) showToast(context, e.message ?? 'Sign-in failed', bottom: 40);
+    } on PlatformException catch (e) {
+      // Show the Google error code (e.g. ApiException: 10 = app fingerprint not registered).
+      debugPrint('NotesGo sign-in: ${e.code} ${e.message}');
+      // Android puts the Google status code at the start of the message, e.g. "10: ".
+      final detail = RegExp(r'(\d{1,5})').firstMatch('${e.message}')?.group(1);
+      if (mounted) {
+        showToast(context, 'Sign-in didn’t finish (${detail ?? e.code}). Try again.',
+            bottom: 40, duration: const Duration(seconds: 5));
+      }
     } catch (e) {
       if (mounted) showToast(context, 'Sign-in didn’t finish. Try again.', bottom: 40);
     }

@@ -53,7 +53,10 @@ class AppState extends ChangeNotifier {
   /// Debug builds only: pretend to be Pro to test the features.
   bool proDebug = false;
 
-  bool get pro => proStore || (kDebugMode && proDebug);
+  bool get pro => proStore || proGranted || (kDebugMode && proDebug);
+
+  /// Pro given for free to the accounts listed in [kProGrantEmails].
+  bool get proGranted => kProGrantEmails.contains((user?.email ?? '').trim().toLowerCase());
 
   /// Light and dark are free; the kraft, sage and blush desks are Pro.
   bool get darkOn => settings.dark;

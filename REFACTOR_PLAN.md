@@ -290,7 +290,7 @@ Providers live in the same file as the class they provide.
 | 1 Core + Riverpod | ✅ | `f647f00` |
 | 2 Core services | ✅ | `4e789c7` |
 | 3 Settings + theme | ✅ | `1944eb3` |
-| 4 Auth + onboarding | ⬜ | |
+| 4 Auth + onboarding | ✅ | `6a462ee` |
 | 5 Notes | ⬜ | |
 | 6 Publishing | ⬜ | |
 | 7 Pro + ads | ⬜ | |

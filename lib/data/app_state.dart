@@ -9,23 +9,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/config/app_config.dart';
 import '../core/services/firebase/database_service.dart';
-import '../core/theme/app_theme.dart';
 import '../core/utils/text.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/auth/data/models/profile.dart';
 import '../features/auth/presentation/viewmodels/profile_viewmodel.dart';
-import '../features/settings/data/models/app_settings.dart';
-import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
 import 'app_container.dart';
 import 'models.dart';
 
-/// Single source of truth for the signed-in user's data.
+/// What is left of the old app-wide state while the refactor runs:
+/// Pro (Phase 7) and public reading, view counts and links (Phase 6).
 ///
 /// Realtime Database layout:
 ///   users/{uid}/profile            {name, username, bio, since}
 ///   users/{uid}/settings           {dark, grain, handTitles, keepOffline, gridView, largeLayout, nextColor}
-///   users/{uid}/notes/{noteId}     Note
-///   users/{uid}/recent             [search, …]
+///   users/{uid}/notes/{noteId}     Note                       (NotesRepository)
+///   users/{uid}/recent             [search, …]                (SearchRepository)
 ///   usernames/{username}           uid
 ///   profiles/{username}            {name, bio, since, uid, notes/{slug}: summary}   (public)
 ///   publicNotes/{username}/{slug}  published copy (readable one-by-one, not listable)
@@ -38,8 +36,8 @@ class AppState extends ChangeNotifier {
   DatabaseReference get _root => _db.root;
 
   /// Sign-in and profile now live in Riverpod (authStateProvider,
-  /// profileViewModelProvider); read through the bridge until notes,
-  /// publishing and Pro move over (Phases 5–7).
+  /// profileViewModelProvider); read through the bridge until publishing
+  /// and Pro move over (Phases 6–7).
   User? get user => appContainer.read(authStateProvider).value;
 
   /// null while signed out, while loading, or before a @username is picked.
@@ -48,14 +46,8 @@ class AppState extends ChangeNotifier {
     return p.isLoading ? null : p.value;
   }
 
-  List<Note> notes = [];
-  bool notesLoaded = false;
+  /// Connected to the database (Pro checks never revoke while offline).
   bool connected = true;
-
-  /// Writes still on their way to the server (counted by DatabaseService).
-  int get pending => _db.pending.value;
-  List<String> recentSearches = [];
-  String? lastError;
 
   /// NotesGo Pro, as confirmed by Google Play on this phone.
   bool proStore = false;
@@ -69,16 +61,10 @@ class AppState extends ChangeNotifier {
   /// Pro given for free to the accounts listed in [kProGrantEmails].
   bool get proGranted => kProGrantEmails.contains((user?.email ?? '').trim().toLowerCase());
 
-  /// Settings now live in SettingsViewModel; read through the bridge until
-  /// notes and profile move to Riverpod (Phases 4–5).
-  AppSettings get _settings => appContainer.read(settingsViewModelProvider);
-
   SharedPreferences? _prefs;
   ProviderSubscription<AsyncValue<User?>>? _authSub;
   ProviderSubscription<AsyncValue<Profile?>>? _profileSub;
   StreamSubscription<bool>? _connSub;
-  final List<StreamSubscription<DatabaseEvent>> _userSubs = [];
-  bool _purged = false;
 
   String get uid => user?.uid ?? '';
   String get username => profile?.username ?? '';
@@ -93,7 +79,6 @@ class AppState extends ChangeNotifier {
       proProduct = p.getString('ng.proProduct') ?? '';
       proDebug = p.getBool('ng.proDebug') ?? false;
     } catch (_) {}
-    _db.pending.addListener(notifyListeners);
     _connSub = _db.connected().listen((c) {
       connected = c;
       notifyListeners();
@@ -162,37 +147,8 @@ class AppState extends ChangeNotifier {
   }
 
   void _onUser(User? u) {
-    for (final s in _userSubs) {
-      s.cancel();
-    }
-    _userSubs.clear();
-    notes = [];
-    notesLoaded = false;
-    recentSearches = [];
-    _purged = false;
     notifyListeners();
     if (u == null) return;
-
-    final me = _root.child('users/${u.uid}');
-    _userSubs.add(me.child('notes').onValue.listen((e) {
-      final m = asMap(e.snapshot.value);
-      notes = m.entries.map((x) => Note.fromMap(x.key, asMap(x.value))).toList()
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      notesLoaded = true;
-      notifyListeners();
-      if (!_purged) {
-        _purged = true;
-        _purgeOldTrash();
-      }
-    }, onError: (Object e) {
-      notesLoaded = true;
-      lastError = '$e';
-      notifyListeners();
-    }));
-    _userSubs.add(me.child('recent').onValue.listen((e) {
-      recentSearches = asStringList(e.snapshot.value);
-      notifyListeners();
-    }));
     if (proStore) _writePro();
   }
 
@@ -201,205 +157,10 @@ class AppState extends ChangeNotifier {
     _authSub?.close();
     _profileSub?.close();
     _connSub?.cancel();
-    _db.pending.removeListener(notifyListeners);
-    for (final s in _userSubs) {
-      s.cancel();
-    }
     super.dispose();
   }
 
-  // ─────────────────────────── sync status ───────────────────────────
-
-  /// Tracks a write so the header can show "Saving…" / "Offline · 2".
-  void _track(Future<void> f) => _db.track(f, onError: (e) => lastError = '$e');
-
-  void syncNow() => _db.syncNow();
-
-  // ─────────────────────────── recent searches ───────────────────────────
-
-  void addRecentSearch(String q) {
-    final t = q.trim();
-    if (t.isEmpty || user == null) return;
-    final list = [t, ...recentSearches.where((x) => x.toLowerCase() != t.toLowerCase())].take(6).toList();
-    recentSearches = list;
-    notifyListeners();
-    _track(_root.child('users/$uid/recent').set(list));
-  }
-
-  // ─────────────────────────── notes ───────────────────────────
-
-  Note? noteById(String id) {
-    for (final n in notes) {
-      if (n.id == id) return n;
-    }
-    return null;
-  }
-
-  List<Note> get activeNotes => notes.where((n) => !n.isTrashed).toList();
-  List<Note> get trashedNotes =>
-      notes.where((n) => n.isTrashed).toList()..sort((a, b) => b.trashedAt.compareTo(a.trashedAt));
-  List<Note> get publishedNotes =>
-      activeNotes.where((n) => n.isPublished).toList()..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-
-  /// A fresh, unsaved note with the next paper colour.
-  Note draftNote({String title = ''}) {
-    final id = _db.newKey('users/$uid/notes') ??
-        DateTime.now().microsecondsSinceEpoch.toString();
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final settings = _settings;
-    // Default paper from Themes & style (Pro papers only while Pro).
-    var color = Ng.hex(Ng.paperColor(settings.nextColor));
-    if (settings.defaultPaper.isNotEmpty) {
-      final c = parseHex(settings.defaultPaper);
-      if (!Ng.isProPaper(c) || pro) color = Ng.hex(c);
-    }
-    final pat = settings.defaultPattern;
-    final pattern = (pat == 'graph' || pat == 'dotted') && !pro ? 'ruled' : (pat.isEmpty ? 'ruled' : pat);
-    return Note(
-      id: id,
-      title: title,
-      color: color,
-      pattern: pattern,
-      createdAt: now,
-      updatedAt: now,
-    );
-  }
-
-  /// Saves a note (and its public copy when it's published).
-  Note saveNote(Note n, {bool touch = true, bool isNew = false}) {
-    if (user == null) return n;
-    if (touch) n = n.copyWith(updatedAt: DateTime.now().millisecondsSinceEpoch);
-    final up = <String, Object?>{'users/$uid/notes/${n.id}': n.toMap()};
-    if (n.isPublished && n.slug.isNotEmpty && profile != null) up.addAll(_publicPaths(n));
-    if (isNew) {
-      up['users/$uid/settings/nextColor'] =
-          appContainer.read(settingsViewModelProvider.notifier).advanceNextColor();
-    }
-    final i = notes.indexWhere((x) => x.id == n.id);
-    if (i >= 0) {
-      notes[i] = n;
-    } else {
-      notes.insert(0, n);
-    }
-    notifyListeners();
-    _track(_db.update(up));
-    return n;
-  }
-
-  Map<String, Object?> _publicPaths(Note n) {
-    final u = username;
-    final base = 'publicNotes/$u/${n.slug}';
-    return {
-      base: {
-        'uid': uid,
-        'noteId': n.id,
-        'title': n.displayTitle,
-        'content': n.locked ? '' : n.content,
-        'authorName': profile?.name ?? '',
-        'folder': n.folder,
-        'tags': n.tags,
-        'color': n.color,
-        'locked': n.locked,
-        'visibility': n.visibility.name,
-        'publishedAt': n.publishedAt,
-        'updatedAt': n.updatedAt,
-      },
-      'profiles/$u/notes/${n.slug}': n.visibility == NoteVis.public
-          ? {
-              'title': n.displayTitle,
-              'excerpt': n.locked ? '' : plainSnippet(n.content, 180),
-              'folder': n.folder,
-              'color': n.color,
-              'publishedAt': n.publishedAt,
-              'readMins': readMinutes(n.content),
-              'locked': n.locked,
-            }
-          : null,
-      'lockedNotes/$u/${n.slug}': n.locked && n.lockKey.isNotEmpty
-          ? {
-              n.lockKey: {'content': n.content},
-            }
-          : null,
-    };
-  }
-
-  String _uniqueSlug(Note n) {
-    final base = slugify(n.displayTitle);
-    final taken = notes.where((x) => x.id != n.id && x.slug.isNotEmpty).map((x) => x.slug).toSet();
-    var s = base;
-    var i = 2;
-    while (taken.contains(s)) {
-      s = '$base-${i++}';
-    }
-    return s;
-  }
-
-  /// Publishes [n] as public or unlisted, optionally behind a password.
-  Note publish(Note n, NoteVis vis, {String? password}) {
-    if (profile == null || vis == NoteVis.private) return n;
-    if (n.slug.isEmpty) n = n.copyWith(slug: _uniqueSlug(n));
-    if (!n.isPublished || n.publishedAt == 0) n = n.copyWith(publishedAt: DateTime.now().millisecondsSinceEpoch);
-    final locked = password != null && password.isNotEmpty;
-    n = n.copyWith(visibility: vis, locked: locked, lockKey: locked ? lockKeyFor(n.slug, password) : '');
-    return saveNote(n, touch: false);
-  }
-
-  /// Re-publishes a note exactly as it was (used by Undo).
-  void restorePublished(Note snapshot) => saveNote(snapshot, touch: false);
-
-  void setVisibility(Note n, NoteVis vis) {
-    if (!n.isPublished || vis == NoteVis.private) return;
-    saveNote(n.copyWith(visibility: vis), touch: false);
-  }
-
-  Note unpublish(Note n) {
-    final up = <String, Object?>{};
-    if (n.slug.isNotEmpty && username.isNotEmpty) {
-      up['publicNotes/$username/${n.slug}'] = null;
-      up['profiles/$username/notes/${n.slug}'] = null;
-      up['lockedNotes/$username/${n.slug}'] = null;
-    }
-    n = n.copyWith(visibility: NoteVis.private, locked: false, lockKey: '', publishedAt: 0);
-    up['users/$uid/notes/${n.id}'] = n.toMap();
-    final i = notes.indexWhere((x) => x.id == n.id);
-    if (i >= 0) notes[i] = n;
-    notifyListeners();
-    _track(_db.update(up));
-    return n;
-  }
-
-  void trash(Note n) {
-    if (n.isPublished) n = unpublish(n);
-    saveNote(n.copyWith(trashedAt: DateTime.now().millisecondsSinceEpoch, pinned: false), touch: false);
-  }
-
-  void restore(Note n) => saveNote(n.copyWith(trashedAt: 0), touch: false);
-
-  void deleteForever(Note n) {
-    notes.removeWhere((x) => x.id == n.id);
-    notifyListeners();
-    _track(_root.child('users/$uid/notes/${n.id}').remove());
-  }
-
-  void emptyTrash() {
-    final up = <String, Object?>{};
-    for (final n in trashedNotes) {
-      up['users/$uid/notes/${n.id}'] = null;
-    }
-    if (up.isEmpty) return;
-    notes.removeWhere((x) => x.isTrashed);
-    notifyListeners();
-    _track(_db.update(up));
-  }
-
-  void _purgeOldTrash() {
-    final cutoff = DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch;
-    final up = <String, Object?>{};
-    for (final n in notes.where((n) => n.isTrashed && n.trashedAt < cutoff)) {
-      up['users/$uid/notes/${n.id}'] = null;
-    }
-    if (up.isNotEmpty) _track(_db.update(up));
-  }
+  void _track(Future<void> f) => _db.track(f);
 
   // ─────────────────────────── public reading ───────────────────────────
 

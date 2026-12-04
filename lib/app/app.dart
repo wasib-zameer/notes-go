@@ -12,9 +12,12 @@ import '../core/widgets/ui_scale.dart';
 import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
 import '../screens/author_screen.dart';
 import '../screens/public_note_screen.dart';
-import '../util/reminders.dart';
 import 'auth_gate.dart';
 import 'shell/shell_view.dart';
+
+/// The app's one navigator, so a tapped reminder can open its note from
+/// anywhere (see main.dart).
+final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 /// Web links: /@username and /@username/note-slug open the public reader.
 ({String user, String? slug})? _publicRoute() {
@@ -55,7 +58,7 @@ class NotesGoApp extends ConsumerWidget {
       child: MaterialApp(
         title: 'NotesGo',
         debugShowCheckedModeBanner: false,
-        navigatorKey: ReminderService.navigatorKey,
+        navigatorKey: rootNavigatorKey,
         navigatorObservers: [AdsService.routeObserver],
         theme: ThemeData(
           useMaterial3: true,

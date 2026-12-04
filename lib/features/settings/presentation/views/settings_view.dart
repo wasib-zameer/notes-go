@@ -10,13 +10,16 @@ import '../../../../core/utils/export.dart';
 import '../../../../core/widgets/common.dart';
 import '../../../../core/widgets/icons.dart';
 import '../../../../core/widgets/wobbly.dart';
-import '../../../../data/app_state.dart';
+import '../../../../core/services/firebase/sync_status_provider.dart';
+import '../../../../data/app_state.dart' show AppState;
 import '../../../../screens/author_screen.dart';
 import '../../../../screens/pro_screen.dart';
-import '../../../../screens/trash_screen.dart';
-import '../../../../util/reminders.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
+import '../../../notes/data/reminders_controller.dart';
+import '../../../notes/presentation/viewmodels/notes_viewmodel.dart';
+import '../../../notes/presentation/views/trash_view.dart';
+import '../../../notes/presentation/widgets/reminder_labels.dart';
 import '../../../pro/pro_provider.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import 'themes_view.dart';
@@ -31,13 +34,12 @@ class SettingsView extends ConsumerWidget {
     final vm = ref.read(settingsViewModelProvider.notifier);
     final p = ref.watch(profileViewModelProvider).value;
     final email = ref.watch(authStateProvider).value?.email ?? '';
-    // Notes and sync status still come from AppState (Phase 5).
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
+    final s = ref.watch(syncStatusProvider);
+    final allNotes = ref.watch(notesViewModelProvider);
+    return Builder(
+      builder: (context) {
         final c = NgTheme.colors(context);
-        final s = AppState.I;
-        final notes = s.activeNotes;
+        final notes = allNotes.active;
         final publicCount = notes.where((n) => n.isPublished).length;
 
         String syncTitle, syncSub;
@@ -130,7 +132,7 @@ class SettingsView extends ConsumerWidget {
                         weight: FontWeight.w700,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         onTap: () {
-                          s.syncNow();
+                          ref.read(syncStatusProvider.notifier).syncNow();
                           showToast(context, s.connected ? 'Syncing your notes…' : 'Will sync when you’re back online');
                         },
                       ),
@@ -220,10 +222,10 @@ class SettingsView extends ConsumerWidget {
                     _Row(
                       title: 'Trash',
                       trailing: Text(
-                        '${s.trashedNotes.length} ${s.trashedNotes.length == 1 ? 'note' : 'notes'} · emptied after 30 days',
+                        '${allNotes.trashed.length} ${allNotes.trashed.length == 1 ? 'note' : 'notes'} · emptied after 30 days',
                         style: T.sans(size: 13, color: c.pencil),
                       ),
-                      onTap: () => Navigator.of(context).push(instantRoute(const TrashScreen())),
+                      onTap: () => Navigator.of(context).push(instantRoute(const TrashView())),
                     ),
                   ]),
                   const SizedBox(height: 18),
@@ -238,7 +240,7 @@ class SettingsView extends ConsumerWidget {
                       onTap: () async {
                         showToast(context, 'Preparing notesgo-export.zip…');
                         try {
-                          await exportAll(s.activeNotes);
+                          await exportAll(allNotes.active);
                         } catch (_) {
                           if (context.mounted) showToast(context, 'Couldn’t export right now');
                         }
@@ -254,11 +256,15 @@ class SettingsView extends ConsumerWidget {
                       ),
                     ),
                     if (kDebugMode)
-                      _Row(
-                        title: 'Debug: pretend Pro',
-                        sub: 'Only in debug builds — to test Pro features',
-                        trailing: NgSwitch(value: s.proDebug),
-                        onTap: () => s.setProDebug(!s.proDebug),
+                      // Debug Pro still lives in AppState (Phase 7).
+                      ListenableBuilder(
+                        listenable: AppState.I,
+                        builder: (context, _) => _Row(
+                          title: 'Debug: pretend Pro',
+                          sub: 'Only in debug builds — to test Pro features',
+                          trailing: NgSwitch(value: AppState.I.proDebug),
+                          onTap: () => AppState.I.setProDebug(!AppState.I.proDebug),
+                        ),
                       ),
                     _Row(title: 'Log out', onTap: () => ref.read(profileViewModelProvider.notifier).signOut()),
                     _Row(
@@ -347,12 +353,12 @@ class SettingsView extends ConsumerWidget {
   }
 
   Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
-    final s = AppState.I;
+    final count = ref.read(notesViewModelProvider).all.length;
     final un = ref.read(profileViewModelProvider).value?.username ?? '';
     final ok = await confirmDialog(
       context,
       title: 'Delete your account?',
-      body: 'All ${s.notes.length} notes, your public page and every shared link will be removed. '
+      body: 'All $count notes, your public page and every shared link will be removed. '
           'Export your notes first if you want a copy.',
       okLabel: 'Delete account',
       typeToConfirm: un.isEmpty ? null : un,
@@ -455,8 +461,9 @@ class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with Widge
   }
 
   Future<void> _refresh() async {
-    final a = await ReminderService.I.notificationsAllowed();
-    final e = await ReminderService.I.canUseExactTimes();
+    final reminders = ref.read(remindersControllerProvider);
+    final a = await reminders.notificationsAllowed();
+    final e = await reminders.canUseExactTimes();
     if (mounted) {
       setState(() {
         allowed = a;
@@ -487,7 +494,7 @@ class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with Widge
     final c = NgTheme.colors(context);
     final s = ref.watch(settingsViewModelProvider);
     final h24 = MediaQuery.of(context).alwaysUse24HourFormat;
-    final phone = ReminderService.supported;
+    final phone = RemindersController.supported;
     final android = phone && Theme.of(context).platform == TargetPlatform.android;
     return settingsSection(context, 'Reminders', Wob.b, [
       if (phone)
@@ -503,7 +510,7 @@ class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with Widge
           onTap: allowed == true
               ? null
               : () async {
-                  await ReminderService.I.askPermission();
+                  await ref.read(remindersControllerProvider).askPermission();
                   _refresh();
                 },
         )
@@ -522,7 +529,7 @@ class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with Widge
           onTap: exact
               ? null
               : () async {
-                  await ReminderService.I.askExactTimes();
+                  await ref.read(remindersControllerProvider).askExactTimes();
                   _refresh();
                 },
         ),

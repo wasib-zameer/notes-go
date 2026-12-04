@@ -1,77 +1,37 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../core/services/notifications/notification_service.dart';
-import '../data/app_state.dart';
-import '../data/models.dart';
-import '../features/settings/data/models/app_settings.dart';
-import '../core/theme/app_theme.dart';
-import '../core/utils/text.dart';
+import '../../../core/services/notifications/notification_service.dart';
+import '../../../core/services/storage/preferences.dart';
+import '../../../core/utils/text.dart';
+import '../../auth/data/auth_repository.dart';
+import '../../auth/data/models/profile.dart';
+import '../../auth/presentation/viewmodels/profile_viewmodel.dart';
+import '../presentation/viewmodels/notes_viewmodel.dart';
+import 'models/note.dart';
 
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-const repeatLabels = {
-  'none': 'Doesn’t repeat',
-  'daily': 'Daily',
-  'weekly': 'Weekly',
-  'monthly': 'Monthly',
-  'yearly': 'Yearly',
-};
-
-/// "8:00 AM" (or "08:00" when the phone uses 24-hour time).
-String clockLabel(int hour, int minute, {bool h24 = false}) {
-  final mm = minute.toString().padLeft(2, '0');
-  if (h24) return '${hour.toString().padLeft(2, '0')}:$mm';
-  final h = hour % 12 == 0 ? 12 : hour % 12;
-  return '$h:$mm ${hour < 12 ? 'AM' : 'PM'}';
-}
-
-/// "Today, 6:00 PM" · "Tomorrow, 8:00 AM" · "Mon, Dec 7, 8:00 AM" · "Dec 7, 2027, 8:00 AM"
-String reminderLabel(DateTime t, {bool h24 = false, DateTime? now}) {
-  final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final day = DateTime(t.year, t.month, t.day);
-  final diff = day.difference(today).inDays;
-  final clock = clockLabel(t.hour, t.minute, h24: h24);
-  if (diff == 0) return 'Today, $clock';
-  if (diff == 1) return 'Tomorrow, $clock';
-  if (diff == -1) return 'Yesterday, $clock';
-  if (diff > 1 && diff < 7) return '${_wd[t.weekday - 1]}, $clock';
-  final date = '${_months[t.month - 1]} ${t.day}';
-  if (t.year != n.year) return '$date, ${t.year}, $clock';
-  return '${_wd[t.weekday - 1]}, $date, $clock';
-}
-
-/// Chip text for a note: next ring (+ repeat), or the past time when done.
-String noteReminderLabel(Note n, {bool h24 = false}) {
-  final next = n.nextReminder();
-  final t = next ?? n.reminderTime;
-  if (t == null) return '';
-  final base = reminderLabel(t, h24: h24);
-  return n.repeats ? '$base · ${repeatLabels[n.reminderRepeat]}' : base;
-}
-
-/// Plans note reminders as local notifications on this phone (the actual
-/// plugin calls live in [NotificationService]).
+/// Plans note reminders as local notifications on this phone (the plugin
+/// calls live in [NotificationService]).
 ///
 /// Times are stored as local wall-clock times, so they ring at the same
 /// clock time in whatever timezone the phone is in. Every change to the
-/// notes (from this phone or synced from another) re-plans the schedule.
-class ReminderService with WidgetsBindingObserver {
-  ReminderService._();
-  static final ReminderService I = ReminderService._();
+/// notes (from this phone or synced from another) re-plans the schedule:
+/// cancel all, then the soonest rings up to the platform cap, one re-plan
+/// at a time.
+class RemindersController with WidgetsBindingObserver {
+  RemindersController(this._ref);
 
-  /// Lets a tapped notification open its note from anywhere.
-  static final navigatorKey = GlobalKey<NavigatorState>();
+  final Ref _ref;
 
-  /// Opens a note by id (set by the app; avoids an import cycle).
+  /// Opens a note by id (set by main.dart; the app owns navigation).
   void Function(String noteId)? openNote;
 
-  NotificationService get _notifications => NotificationService.I;
+  NotificationService get _notifications => _ref.read(notificationServiceProvider);
   bool _ready = false;
   String _signature = '';
   String? _pendingOpen;
@@ -91,7 +51,9 @@ class ReminderService with WidgetsBindingObserver {
       _ready = true;
       _tzOffset = DateTime.now().timeZoneOffset.inMinutes;
       WidgetsBinding.instance.addObserver(this);
-      AppState.I.addListener(_onState);
+      _ref.listen<AsyncValue<User?>>(authStateProvider, (_, _) => _onState());
+      _ref.listen<AsyncValue<Profile?>>(profileViewModelProvider, (_, _) => _onState());
+      _ref.listen<NotesState>(notesViewModelProvider, (_, _) => _onState());
       _onState();
     } catch (e) {
       lastError = '$e';
@@ -104,7 +66,7 @@ class ReminderService with WidgetsBindingObserver {
   Future<bool> shouldOfferExactTimes() async {
     if (!supported || defaultTargetPlatform != TargetPlatform.android) return false;
     if (await canUseExactTimes()) return false;
-    final p = await SharedPreferences.getInstance();
+    final p = _ref.read(sharedPreferencesProvider) ?? await SharedPreferences.getInstance();
     if (p.getBool('ng.askedExact') ?? false) return false;
     await p.setBool('ng.askedExact', true);
     return true;
@@ -128,21 +90,30 @@ class ReminderService with WidgetsBindingObserver {
     _tryOpen();
   }
 
+  User? get _user => _ref.read(authStateProvider).value;
+
+  Profile? get _profile {
+    final p = _ref.read(profileViewModelProvider);
+    return p.isLoading ? null : p.value;
+  }
+
   void _tryOpen() {
     final id = _pendingOpen;
-    final s = AppState.I;
-    if (id == null || s.user == null || s.profile == null || !s.notesLoaded) return;
+    if (id == null || _user == null || _profile == null) return;
+    final notes = _ref.read(notesViewModelProvider);
+    if (!notes.loaded) return;
     _pendingOpen = null;
-    if (s.noteById(id) == null) return;
+    if (notes.byId(id) == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => openNote?.call(id));
   }
 
   void _onState() {
     if (!_ready) return;
-    final s = AppState.I;
     _tryOpen();
-    if (s.user != null && !s.notesLoaded) return; // wait for the notes
-    final notes = s.user == null ? <Note>[] : s.activeNotes.where((n) => n.hasReminder).toList();
+    final signedIn = _user != null;
+    final state = _ref.read(notesViewModelProvider);
+    if (signedIn && !state.loaded) return; // wait for the notes
+    final notes = signedIn ? state.active.where((n) => n.hasReminder).toList() : <Note>[];
     final sig = notes.map((n) => '${n.id}|${n.reminderAt}|${n.reminderRepeat}|${n.displayTitle}').join(';');
     if (sig == _signature) return;
     _signature = sig;
@@ -195,12 +166,9 @@ class ReminderService with WidgetsBindingObserver {
   Future<bool> askPermission() => _notifications.askPermission();
 }
 
-/// Default "Tomorrow" / "Later today" times from Settings.
-TimeOfDay morningTime(AppSettings s) => TimeOfDay(hour: s.morningMin ~/ 60, minute: s.morningMin % 60);
-TimeOfDay eveningTime(AppSettings s) => TimeOfDay(hour: s.eveningMin ~/ 60, minute: s.eveningMin % 60);
-
-/// Colour for an overdue one-time reminder vs. an upcoming one.
-Color reminderColor(BuildContext context, Note n) {
-  final c = NgTheme.colors(context);
-  return n.nextReminder() == null ? c.pencil : c.rust;
-}
+/// Created once in main.dart (`init`) and kept for the app's lifetime.
+final remindersControllerProvider = Provider<RemindersController>((ref) {
+  final c = RemindersController(ref);
+  ref.onDispose(() => WidgetsBinding.instance.removeObserver(c));
+  return c;
+});

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../data/models.dart';
-import '../core/theme/app_theme.dart';
-import '../util/reminders.dart';
-import '../core/utils/text.dart';
-import '../core/widgets/icons.dart';
-import '../core/widgets/wobbly.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/text.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../data/models/note.dart';
+import 'reminder_labels.dart';
 
 Wob wobFor(int i) => i.isEven ? Wob.a : Wob.b;
 

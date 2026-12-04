@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../data/app_state.dart';
 import '../../../../data/models.dart' show PageLook;
+import '../../../notes/presentation/viewmodels/notes_viewmodel.dart';
 import '../../data/auth_repository.dart';
 import '../../data/models/profile.dart';
 import '../../data/profile_repository.dart';
@@ -20,13 +20,14 @@ class ProfileViewModel extends StreamNotifier<Profile?> {
     return ref.watch(profileRepositoryProvider).watch(uid);
   }
 
-  /// Notes still live in AppState until Phase 5 (NotesRepository).
-  static Iterable<String> _publishedSlugs() => AppState.I.notes
+  Iterable<String> _publishedSlugs() => ref
+      .read(notesViewModelProvider)
+      .all
       .where((n) => n.isPublished && n.slug.isNotEmpty && !n.isTrashed)
       .map((n) => n.slug);
 
-  static Iterable<String> _allSlugs() =>
-      AppState.I.notes.where((n) => n.slug.isNotEmpty).map((n) => n.slug);
+  Iterable<String> _allSlugs() =>
+      ref.read(notesViewModelProvider).all.where((n) => n.slug.isNotEmpty).map((n) => n.slug);
 
   /// Saves name + bio right away on screen, then to the account and to the
   /// public copies.

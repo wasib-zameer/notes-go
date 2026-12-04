@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/models.dart';
-import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
-import '../core/theme/app_theme.dart';
-import '../util/reminders.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/icons.dart';
-import '../core/widgets/wobbly.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../../settings/presentation/viewmodels/settings_viewmodel.dart';
+import '../../data/models/note.dart';
+import '../../data/reminders_controller.dart';
+import 'reminder_labels.dart';
 
 /// "Remind me" sheet: quick picks, a custom date & time, and repeat.
 /// Calls [onChanged] with the changed note so the caller saves it.
 Future<void> showReminderSheet(BuildContext context, Note note, ValueChanged<Note> onChanged) async {
-  final settings = ProviderScope.containerOf(context, listen: false).read(settingsViewModelProvider);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final settings = container.read(settingsViewModelProvider);
+  final reminders = container.read(remindersControllerProvider);
   final h24 = MediaQuery.of(context).alwaysUse24HourFormat;
   final now = DateTime.now();
   final morning = morningTime(settings);
@@ -157,13 +160,13 @@ Future<void> showReminderSheet(BuildContext context, Note note, ValueChanged<Not
   }
   final changed = note.withReminder(picked, repeat: rep);
   onChanged(changed);
-  if (!ReminderService.supported) {
+  if (!RemindersController.supported) {
     showToast(context, 'Saved — reminders ring on the NotesGo phone app', top: 74, bottom: null);
     return;
   }
-  final allowed = await ReminderService.I.askPermission();
+  final allowed = await reminders.askPermission();
   if (!context.mounted) return;
-  if (allowed && await ReminderService.I.shouldOfferExactTimes() && context.mounted) {
+  if (allowed && await reminders.shouldOfferExactTimes() && context.mounted) {
     final ok = await confirmDialog(
       context,
       title: 'Ring right on time?',
@@ -173,7 +176,7 @@ Future<void> showReminderSheet(BuildContext context, Note note, ValueChanged<Not
       okLabel: 'Allow',
       danger: false,
     );
-    if (ok) await ReminderService.I.askExactTimes();
+    if (ok) await reminders.askExactTimes();
     if (!context.mounted) return;
   }
   showToast(

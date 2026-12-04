@@ -1,74 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/app_state.dart';
-import '../data/models.dart';
-import '../core/services/ads/ads_service.dart';
-import '../core/theme/app_theme.dart';
-import '../core/utils/text.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/grain.dart';
-import '../core/widgets/icons.dart';
+import '../../../../app/shell/shell_view.dart';
+import '../../../../core/services/ads/ads_service.dart';
+import '../../../../core/services/firebase/sync_status_provider.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/text.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/grain.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
+import '../../../settings/presentation/viewmodels/settings_viewmodel.dart';
+import '../../data/models/note.dart';
+import '../viewmodels/notes_list_viewmodel.dart';
 import '../widgets/note_cards.dart';
-import '../core/widgets/wobbly.dart';
-import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
-import 'editor_screen.dart';
-import '../app/shell/shell_view.dart';
-import 'trash_screen.dart';
+import 'editor_view.dart';
+import 'trash_view.dart';
 
-/// Home filter: all / private / public / fav / folder:<name> / tag:<name>.
-class HomeScreen extends ConsumerStatefulWidget {
-  const HomeScreen({super.key});
-  @override
-  ConsumerState<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  String filter = 'all';
+/// Notes tab: greeting, search box, filters, pinned notes and the list.
+class HomeView extends ConsumerWidget {
+  const HomeView({super.key});
 
   static void openNote(BuildContext context, Note n) =>
-      Navigator.of(context).push(instantRoute(EditorScreen(noteId: n.id)));
+      Navigator.of(context).push(instantRoute(EditorView(noteId: n.id)));
 
-  static void newNote(BuildContext context, {String title = ''}) =>
-      Navigator.of(context).push(instantRoute(EditorScreen(draft: AppState.I.draftNote(title: title))));
+  static void newNote(BuildContext context, WidgetRef ref, {String title = ''}) => Navigator.of(context)
+      .push(instantRoute(EditorView(draft: ref.read(notesListViewModelProvider.notifier).newDraft(title: title))));
 
-  List<Note> _apply(List<Note> all) {
-    if (filter == 'private') return all.where((n) => !n.isPublished).toList();
-    if (filter == 'public') return all.where((n) => n.isPublished).toList();
-    if (filter == 'fav') return all.where((n) => n.fav).toList();
-    if (filter == 'reminders') {
-      // Upcoming first (soonest on top), then the ones that already rang.
-      final now = DateTime.now();
-      final list = all.where((n) => n.hasReminder).toList();
-      int key(Note n) => n.nextReminder(now)?.millisecondsSinceEpoch ?? (1 << 52) - n.reminderTime!.millisecondsSinceEpoch;
-      list.sort((a, b) => key(a).compareTo(key(b)));
-      return list;
-    }
-    if (filter.startsWith('folder:')) {
-      final f = filter.substring(7);
-      return all.where((n) => n.folder == f).toList();
-    }
-    if (filter.startsWith('tag:')) {
-      final t = filter.substring(4);
-      return all.where((n) => n.tags.contains(t)).toList();
-    }
-    return all;
-  }
-
-  String get _title {
-    if (filter.startsWith('folder:')) return filter.substring(7);
-    if (filter.startsWith('tag:')) return '#${filter.substring(4)}';
-    return const {
-          'all': 'All notes',
-          'private': 'Private notes',
-          'public': 'Published notes',
-          'fav': 'Favorites',
-          'reminders': 'Reminders',
-        }[filter] ??
-        'All notes';
-  }
-
-  void _openDrawer() {
+  void _openDrawer(BuildContext context, WidgetRef ref, String filter) {
     final c = NgTheme.colors(context);
     showGeneralDialog<void>(
       context: context,
@@ -82,11 +42,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           current: filter,
           onPick: (f) {
             Navigator.pop(ctx);
-            setState(() => filter = f);
+            ref.read(notesListViewModelProvider.notifier).setFilter(f);
           },
           onTrash: () {
             Navigator.pop(ctx);
-            Navigator.of(context).push(instantRoute(const TrashScreen()));
+            Navigator.of(context).push(instantRoute(const TrashView()));
           },
         ),
       ),
@@ -94,29 +54,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = NgTheme.colors(context);
     final baseInset = MediaQuery.of(context).padding.bottom;
     final grid = ref.watch(settingsViewModelProvider.select((s) => s.gridView));
+    final s = ref.watch(notesListViewModelProvider);
+    final firstName = ref.watch(profileViewModelProvider).value?.firstName ?? '';
+    final filter = s.filter;
+    final all = s.all;
+    final list = s.list;
+    final pinned = s.pinned;
     return ListenableBuilder(
-      // Rebuild when notes change, and when the banner ad appears/hides.
-      listenable: Listenable.merge([AppState.I, AdsService.I.visibleHeight]),
+      // Rebuild when the banner ad appears/hides.
+      listenable: AdsService.I.visibleHeight,
       builder: (context, _) {
-        final s = AppState.I;
         // The banner ad sits right above the tab bar; lift the FAB over it.
         final inset = baseInset + AdsService.I.liftFor(context);
-        final all = s.activeNotes;
-        final list = _apply(all);
-        final pinned = all.where((n) => n.pinned).toList();
         return Stack(children: [
           TabPage(
             child: Column(children: [
-              _Header(onMenu: _openDrawer),
+              _Header(onMenu: () => _openDrawer(context, ref, filter)),
               Expanded(
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(20, 18, 20, 150 + inset),
                   children: [
-                    Text('Hi ${s.profile?.firstName ?? ''} · ${longToday()}',
+                    Text('Hi $firstName · ${longToday()}',
                         style: T.sans(size: 13, color: c.pencil)),
                     const SizedBox(height: 4),
                     HandTitle('Your thoughts, your little corner of the internet.', size: 28),
@@ -138,7 +100,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ]),
                     ),
                     const SizedBox(height: 18),
-                    _filterRow(c, grid),
+                    _filterRow(c, ref, filter, grid),
                     if (filter == 'all' && pinned.isNotEmpty) ...[
                       const SizedBox(height: 18),
                       Row(children: [
@@ -160,13 +122,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ],
                     const SizedBox(height: 18),
-                    if (s.notesLoaded && all.isEmpty)
-                      _firstRun(context)
+                    if (s.loaded && all.isEmpty)
+                      _firstRun(context, ref)
                     else ...[
                       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                         Expanded(
                           child: Text.rich(TextSpan(children: [
-                            TextSpan(text: _title, style: T.hand(context, size: 22, color: c.ink)),
+                            TextSpan(text: s.title, style: T.hand(context, size: 22, color: c.ink)),
                             TextSpan(
                                 text: ' · ${list.length} ${list.length == 1 ? 'note' : 'notes'}',
                                 style: T.sans(size: 13, color: c.pencil)),
@@ -176,10 +138,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             style: T.sans(size: 13, color: c.pencil)),
                       ]),
                       const SizedBox(height: 12),
-                      if (!s.notesLoaded)
+                      if (!s.loaded)
                         const SizedBox(height: 120)
                       else if (list.isEmpty)
-                        _emptyFilter(context)
+                        _emptyFilter(context, ref, filter)
                       else if (grid)
                         NoteGrid(notes: list, onOpen: (n) => openNote(context, n))
                       else
@@ -196,7 +158,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ]),
           ),
           // The empty states have their own button, so the FAB steps aside.
-          if (!(s.notesLoaded && (all.isEmpty || (list.isEmpty && filter == 'fav'))))
+          if (!(s.loaded && (all.isEmpty || (list.isEmpty && filter == 'fav'))))
             Positioned(
             right: 18,
             bottom: 106 + inset,
@@ -206,7 +168,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               padding: const EdgeInsets.only(left: 16, right: 20),
               rotate: -1.5,
               leading: NgIcon(NgIcons.pen, size: 22, color: Ng.note),
-              onTap: () => newNote(context),
+              onTap: () => newNote(context, ref),
             ),
           ),
         ]);
@@ -214,14 +176,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _filterRow(NgPalette c, bool grid) {
+  Widget _filterRow(NgPalette c, WidgetRef ref, String filter, bool grid) {
     final tabs = [('all', 'All'), ('private', 'Private'), ('public', 'Public')];
     return Row(children: [
       Expanded(
         child: Semantics(
           label: 'Filter notes by visibility',
           child: Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final t in tabs) Pill(label: t.$2, selected: filter == t.$1, onTap: () => setState(() => filter = t.$1)),
+            for (final t in tabs)
+              Pill(
+                label: t.$2,
+                selected: filter == t.$1,
+                onTap: () => ref.read(notesListViewModelProvider.notifier).setFilter(t.$1),
+              ),
           ]),
         ),
       ),
@@ -244,7 +211,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: NgIcon(icon, size: 18, color: on ? c.paper : c.ink),
       );
 
-  Widget _firstRun(BuildContext context) => EmptyState(
+  Widget _firstRun(BuildContext context, WidgetRef ref) => EmptyState(
         a: const Color(0xFFFFF3C4),
         b: const Color(0xFFFFFEF0),
         icon: NgIcons.pen,
@@ -256,11 +223,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           height: 52,
           fontSize: 22,
           padding: const EdgeInsets.symmetric(horizontal: 22),
-          onTap: () => newNote(context),
+          onTap: () => newNote(context, ref),
         ),
       );
 
-  Widget _emptyFilter(BuildContext context) {
+  Widget _emptyFilter(BuildContext context, WidgetRef ref, String filter) {
     if (filter == 'reminders') {
       return EmptyState(
         a: const Color(0xFFFBE3D6),
@@ -282,7 +249,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           variant: Wob.b,
           height: 52,
           fontSize: 22,
-          onTap: () => setState(() => filter = 'all'),
+          onTap: () => ref.read(notesListViewModelProvider.notifier).setFilter('all'),
         ),
       );
     }
@@ -304,14 +271,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   final VoidCallback onMenu;
   const _Header({required this.onMenu});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = NgTheme.colors(context);
-    final s = AppState.I;
+    final s = ref.watch(syncStatusProvider);
+    final name = ref.watch(profileViewModelProvider).value?.name ?? '';
     final String label;
     final String aria;
     final Color color;
@@ -357,7 +325,7 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Avatar(
-          name: s.profile?.name ?? '',
+          name: name,
           label: 'Your profile and settings',
           onTap: () => Shell.of(context)?.go(3),
         ),
@@ -376,25 +344,13 @@ class LibraryDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dark = ref.watch(settingsViewModelProvider.select((s) => s.dark));
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
+    final s = ref.watch(notesListViewModelProvider);
+    return Builder(
+      builder: (context) {
         final c = NgTheme.colors(context);
-        final s = AppState.I;
-        final notes = s.activeNotes;
-        final folders = <String, int>{};
-        final tags = <String>{};
-        for (final n in notes) {
-          if (n.folder.isNotEmpty) folders[n.folder] = (folders[n.folder] ?? 0) + 1;
-          tags.addAll(n.tags);
-        }
-        final lib = [
-          ('all', '✎', 'All notes', notes.length),
-          ('private', '◔', 'Private', notes.where((n) => !n.isPublished).length),
-          ('public', '◎', 'Published', notes.where((n) => n.isPublished).length),
-          ('fav', '★', 'Favorites', notes.where((n) => n.fav).length),
-          ('reminders', '◷', 'Reminders', notes.where((n) => n.nextReminder() != null).length),
-        ];
+        final folders = s.folderCounts;
+        final tags = s.tags;
+        final lib = s.library;
         final w = MediaQuery.of(context).size.width;
         return Material(
           type: MaterialType.transparency,
@@ -467,7 +423,7 @@ class LibraryDrawer extends ConsumerWidget {
                       HandTitle('Tags', size: 20),
                       const SizedBox(height: 4),
                       Wrap(spacing: 6, runSpacing: 6, children: [
-                        for (final t in (tags.toList()..sort()))
+                        for (final t in tags)
                           TagChip('#$t', onTap: () => onPick('tag:$t')),
                       ]),
                     ],
@@ -491,7 +447,7 @@ class LibraryDrawer extends ConsumerWidget {
                     const SizedBox(height: 8),
                     Tap(
                       onTap: onTrash,
-                      label: 'Trash, ${s.trashedNotes.length} notes',
+                      label: 'Trash, ${s.trashCount} notes',
                       child: SizedBox(
                         height: 44,
                         child: Padding(
@@ -501,7 +457,7 @@ class LibraryDrawer extends ConsumerWidget {
                             const SizedBox(width: 10),
                             Expanded(
                                 child: Text('Trash', style: T.sans(size: 15, weight: FontWeight.w500, color: c.ink))),
-                            Text('${s.trashedNotes.length}', style: T.sans(size: 13, color: c.pencil)),
+                            Text('${s.trashCount}', style: T.sans(size: 13, color: c.pencil)),
                           ]),
                         ),
                       ),

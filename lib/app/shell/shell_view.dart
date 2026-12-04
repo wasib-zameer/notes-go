@@ -6,9 +6,9 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/grain.dart';
 import '../../core/widgets/icons.dart';
 import '../../core/widgets/wobbly.dart';
-import '../../screens/home_screen.dart';
+import '../../features/notes/presentation/views/home_view.dart';
 import '../../screens/published_screen.dart';
-import '../../screens/search_screen.dart';
+import '../../features/search/presentation/views/search_view.dart';
 import '../../features/settings/presentation/views/settings_view.dart';
 
 /// Pushes a page instantly ("state changes are instant — no animation").
@@ -33,7 +33,7 @@ class Shell extends StatefulWidget {
 
 class ShellState extends State<Shell> with RouteAware {
   int tab = 0;
-  final searchKey = GlobalKey<SearchScreenState>();
+  final searchKey = GlobalKey<SearchViewState>();
   bool _covered = false;
 
   void go(int i) {
@@ -102,8 +102,8 @@ class ShellState extends State<Shell> with RouteAware {
                 child: IndexedStack(
                   index: tab,
                   children: [
-                    const HomeScreen(),
-                    SearchScreen(key: searchKey),
+                    const HomeView(),
+                    SearchView(key: searchKey),
                     const PublishedScreen(),
                     const SettingsView(),
                   ],

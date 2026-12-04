@@ -1,6 +1,6 @@
 import 'dart:ui' show Color;
 
-import '../core/utils/text.dart';
+import '../../../core/utils/text.dart';
 
 /// Starting points for new notes (NotesGo Pro).
 class NoteTemplate {

@@ -1,32 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../data/app_state.dart';
-import '../data/models.dart';
-import '../core/theme/app_theme.dart';
-import '../core/utils/text.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/icons.dart';
-import '../widgets/note_cards.dart';
-import '../core/widgets/wobbly.dart';
-import 'editor_screen.dart';
-import '../app/shell/shell_view.dart';
+import '../../../../app/shell/shell_view.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/text.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../../notes/data/models/note.dart';
+import '../../../notes/presentation/viewmodels/notes_viewmodel.dart';
+import '../../../notes/presentation/views/editor_view.dart';
+import '../../../notes/presentation/widgets/note_cards.dart';
+import '../viewmodels/search_viewmodel.dart';
 
-class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+class SearchView extends ConsumerStatefulWidget {
+  const SearchView({super.key});
   @override
-  State<SearchScreen> createState() => SearchScreenState();
+  ConsumerState<SearchView> createState() => SearchViewState();
 }
 
-class SearchScreenState extends State<SearchScreen> {
+class SearchViewState extends ConsumerState<SearchView> {
   final q = TextEditingController();
   final focus = FocusNode();
-  String filter = 'all';
 
+  SearchViewModel get _vm => ref.read(searchViewModelProvider.notifier);
+
+  /// Fills the box (e.g. a tapped tag or a recent search).
   void setQuery(String text) {
     q.text = text;
     q.selection = TextSelection.collapsed(offset: text.length);
-    setState(() {});
+    _vm.setQuery(text);
   }
 
   @override
@@ -35,13 +39,6 @@ class SearchScreenState extends State<SearchScreen> {
     focus.dispose();
     super.dispose();
   }
-
-  bool _passes(Note n) => switch (filter) {
-        'private' => !n.isPublished,
-        'public' => n.isPublished,
-        'fav' => n.fav,
-        _ => true,
-      };
 
   /// Splits text around the first match for <mark> highlighting.
   (String, String, String) _split(String text, String needle) {
@@ -61,28 +58,20 @@ class SearchScreenState extends State<SearchScreen> {
   }
 
   void _open(Note n) {
-    AppState.I.addRecentSearch(q.text);
-    Navigator.of(context).push(instantRoute(EditorScreen(noteId: n.id)));
+    _vm.addRecent(q.text);
+    Navigator.of(context).push(instantRoute(EditorView(noteId: n.id)));
   }
 
   @override
   Widget build(BuildContext context) {
     final c = NgTheme.colors(context);
     final inset = MediaQuery.of(context).padding.bottom;
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
-        final s = AppState.I;
-        final needle = q.text.trim().toLowerCase();
-        final tagNeedle = needle.startsWith('#') ? needle.substring(1) : null;
-        final results = needle.isEmpty
-            ? <Note>[]
-            : s.activeNotes.where((n) {
-                if (!_passes(n)) return false;
-                if (tagNeedle != null) return n.tags.any((t) => t.startsWith(tagNeedle));
-                final hay = '${n.title} ${mdToPlain(n.content)} ${n.tags.join(' ')} ${n.folder}'.toLowerCase();
-                return hay.contains(needle);
-              }).toList();
+    final s = ref.watch(searchViewModelProvider);
+    final results = ref.watch(searchResultsProvider);
+    final filter = s.filter;
+    return Builder(
+      builder: (context) {
+        final needle = s.needle;
         final chips = [('all', 'All'), ('private', 'Private'), ('public', 'Public'), ('fav', 'Favorites')];
         return TabPage(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -104,8 +93,8 @@ class SearchScreenState extends State<SearchScreen> {
                       child: TextField(
                         controller: q,
                         focusNode: focus,
-                        onChanged: (_) => setState(() {}),
-                        onSubmitted: (v) => AppState.I.addRecentSearch(v),
+                        onChanged: _vm.setQuery,
+                        onSubmitted: _vm.addRecent,
                         textInputAction: TextInputAction.search,
                         cursorColor: c.rust,
                         style: T.sans(size: 16, color: c.ink),
@@ -141,7 +130,7 @@ class SearchScreenState extends State<SearchScreen> {
                         selected: filter == chips[i].$1,
                         hPad: 13,
                         fixedInk: true,
-                        onTap: () => setState(() => filter = chips[i].$1),
+                        onTap: () => _vm.setFilter(chips[i].$1),
                       ),
                     ],
                   ]),
@@ -153,7 +142,7 @@ class SearchScreenState extends State<SearchScreen> {
                 padding: EdgeInsets.fromLTRB(20, 8, 20, 100 + inset),
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
-                  if (needle.isEmpty) ..._recent(context, c, s.recentSearches),
+                  if (needle.isEmpty) ..._recent(context, c, s.recent),
                   if (needle.isNotEmpty && results.isNotEmpty) ...[
                     Semantics(
                       liveRegion: true,
@@ -267,8 +256,8 @@ class SearchScreenState extends State<SearchScreen> {
           kind: BtnKind.rust,
           variant: Wob.b,
           height: 46,
-          onTap: () => Navigator.of(context)
-              .push(instantRoute(EditorScreen(draft: AppState.I.draftNote(title: term)))),
+          onTap: () => Navigator.of(context).push(instantRoute(
+              EditorView(draft: ref.read(notesViewModelProvider.notifier).draft(title: term)))),
         ),
       ]),
     );

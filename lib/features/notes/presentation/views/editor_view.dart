@@ -1,82 +1,67 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../data/app_state.dart';
-import '../data/models.dart';
-import '../core/theme/app_theme.dart';
-import '../core/utils/export.dart';
-import '../core/utils/markdown.dart';
-import '../util/reminders.dart';
-import '../util/templates.dart';
-import '../core/utils/text.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/grain.dart';
-import '../core/widgets/icons.dart';
+import '../../../../app/shell/shell_view.dart';
+import '../../../../core/services/firebase/sync_status_provider.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/export.dart';
+import '../../../../core/utils/markdown.dart';
+import '../../../../core/utils/text.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/grain.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../../../data/app_state.dart' show AppState;
+import '../../../../screens/pro_screen.dart';
+import '../../../../screens/public_note_screen.dart';
+import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
+import '../../../pro/pro_provider.dart';
+import '../../data/models/note.dart';
+import '../../data/templates.dart';
+import '../viewmodels/editor_viewmodel.dart';
+import '../widgets/reminder_labels.dart';
 import '../widgets/reminder_sheet.dart';
-import '../core/widgets/wobbly.dart';
-import 'pro_screen.dart';
-import 'public_note_screen.dart';
-import '../app/shell/shell_view.dart';
 
-class EditorScreen extends StatefulWidget {
+class EditorView extends ConsumerStatefulWidget {
   final String? noteId;
   final Note? draft;
-  const EditorScreen({super.key, this.noteId, this.draft}) : assert(noteId != null || draft != null);
+  const EditorView({super.key, this.noteId, this.draft}) : assert(noteId != null || draft != null);
 
   @override
-  State<EditorScreen> createState() => _EditorScreenState();
+  ConsumerState<EditorView> createState() => _EditorViewState();
 }
 
-class _EditorScreenState extends State<EditorScreen> {
-  late Note note;
-  bool persisted = false;
-  bool missing = false;
+class _EditorViewState extends ConsumerState<EditorView> {
+  /// This screen's own view-model (see [EditorArgs]).
+  late final _provider = editorViewModelProvider(EditorArgs(noteId: widget.noteId, draft: widget.draft));
   final title = TextEditingController();
   final body = MarkdownEditingController();
   final bodyFocus = FocusNode();
   final titleFocus = FocusNode();
-  Timer? _debounce;
-  bool _dirty = false;
-  bool _disposed = false;
+
+  EditorViewModel get _vm => ref.read(_provider.notifier);
+  EditorState get _s => ref.read(_provider);
+  Note get note => _s.note;
+  String get _username => ref.read(profileViewModelProvider).value?.username ?? '';
 
   @override
   void initState() {
     super.initState();
-    if (widget.draft != null) {
-      note = widget.draft!;
-      persisted = AppState.I.noteById(note.id) != null;
-    } else {
-      final n = AppState.I.noteById(widget.noteId!);
-      if (n == null) {
-        missing = true;
-        note = Note(id: widget.noteId!);
-      } else {
-        note = n;
-        persisted = true;
-      }
-    }
-    title.text = note.title;
-    body.text = note.content;
+    final n = _s.note;
+    title.text = n.title;
+    body.text = n.content;
     title.addListener(_onText);
     body.addListener(_onText);
-    if (widget.draft != null && note.title.isEmpty) {
+    if (widget.draft != null && n.title.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => titleFocus.requestFocus());
     }
   }
 
   @override
   void dispose() {
-    _disposed = true;
-    _debounce?.cancel();
-    if (_dirty && !missing && (persisted || !note.isEmpty)) {
-      // The tree is locked while disposing, so save right after this frame.
-      final n = note;
-      final isNew = !persisted;
-      scheduleMicrotask(() => AppState.I.saveNote(n, isNew: isNew));
-    }
+    // Unsaved typing is saved by the view-model when it is disposed.
     title.dispose();
     body.dispose();
     bodyFocus.dispose();
@@ -87,51 +72,28 @@ class _EditorScreenState extends State<EditorScreen> {
   // ───── saving ─────
 
   void _onText() {
-    if (title.text != note.title || body.text != note.content) {
-      note = note.copyWith(title: title.text, content: body.text);
-      _dirty = true;
-      _debounce?.cancel();
-      _debounce = Timer(const Duration(milliseconds: 600), _save);
-    }
+    _vm.setText(title.text, body.text);
     if (mounted) setState(() {}); // toolbar pressed states follow the caret
   }
 
-  void _save({bool touch = true}) {
-    _debounce?.cancel();
-    _dirty = false;
-    if (missing) return;
-    if (!persisted && note.isEmpty) return; // don't keep empty drafts
-    note = AppState.I.saveNote(note, touch: touch, isNew: !persisted);
-    persisted = true;
-    if (mounted && !_disposed) setState(() {});
-  }
-
-  /// For meta changes (pin, colour…): saves now if the note already exists.
-  void _meta(VoidCallback change, {bool touch = false}) {
-    setState(change);
-    if (persisted || !note.isEmpty) _save(touch: touch);
+  /// After the view-model changed the text (template, reminder title).
+  void _syncText() {
+    final n = note;
+    if (title.text != n.title) title.text = n.title;
+    if (body.text != n.content) body.text = n.content;
   }
 
   void _toast(String m) => showToast(context, m, top: 74, bottom: null);
 
   // ───── actions ─────
 
-  void _togglePin() {
-    final was = note.pinned;
-    _meta(() => note = note.copyWith(pinned: !was));
-    _toast(was ? 'Unpinned' : 'Pinned to top');
-  }
+  void _togglePin() => _toast(_vm.togglePin() ? 'Pinned to top' : 'Unpinned');
 
-  void _toggleFav() {
-    final was = note.fav;
-    _meta(() => note = note.copyWith(fav: !was));
-    _toast(was ? 'Removed from favorites' : 'Added to favorites');
-  }
+  void _toggleFav() => _toast(_vm.toggleFav() ? 'Added to favorites' : 'Removed from favorites');
 
   void _makePrivate() {
     if (!note.isPublished) return;
-    note = AppState.I.unpublish(note);
-    setState(() {});
+    _vm.makePrivate();
     _toast('Private again — link turned off');
   }
 
@@ -140,7 +102,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _toast('Publish first to get a link');
       return;
     }
-    Clipboard.setData(ClipboardData(text: AppState.https(AppState.noteLink(AppState.I.username, note.slug))));
+    Clipboard.setData(ClipboardData(text: AppState.https(AppState.noteLink(_username, note.slug))));
     _toast('Link copied');
   }
 
@@ -150,11 +112,12 @@ class _EditorScreenState extends State<EditorScreen> {
       _toast('Write something first');
       return;
     }
-    if (_dirty || !persisted) _save();
+    _vm.saveIfDirty();
     var vis = NoteVis.public;
     var pwOn = false;
     final pw = TextEditingController();
-    final link = AppState.noteLink(AppState.I.username, note.slug.isEmpty ? slugify(note.displayTitle) : note.slug);
+    final username = _username;
+    final link = AppState.noteLink(username, note.slug.isEmpty ? slugify(note.displayTitle) : note.slug);
     final ok = await showPaperSheet<bool>(context, label: 'Cancel publishing', builder: (ctx) {
       return StatefulBuilder(builder: (ctx, setS) {
         final c = NgTheme.colors(ctx);
@@ -204,13 +167,13 @@ class _EditorScreenState extends State<EditorScreen> {
             Text('Anyone with the link can read it. Your other notes stay private, and you can unpublish anytime.',
                 style: T.sans(size: 14, height: 1.5, color: c.pencil)),
             const SizedBox(height: 14),
-            option(NoteVis.public, 'Public', 'Shown on your profile at @${AppState.I.username}'),
+            option(NoteVis.public, 'Public', 'Shown on your profile at @$username'),
             const SizedBox(height: 8),
             option(NoteVis.unlisted, 'Unlisted', 'Only people with the link can open it'),
             const SizedBox(height: 14),
             Tap(
               onTap: () async {
-                if (!pwOn && !AppState.I.pro) {
+                if (!pwOn && !ref.read(proProvider)) {
                   if (!await requirePro(ctx, feature: 'Password notes')) return;
                 }
                 setS(() => pwOn = !pwOn);
@@ -221,7 +184,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 height: 44,
                 child: Row(children: [
                   Text('Password protect', style: T.sans(size: 15, weight: FontWeight.w500, color: c.ink)),
-                  if (!AppState.I.pro) ...[const SizedBox(width: 8), const ProTag()],
+                  if (!ref.read(proProvider)) ...[const SizedBox(width: 8), const ProTag()],
                   const Spacer(),
                   NgSwitch(value: pwOn, onColor: Ng.kraft),
                 ]),
@@ -270,14 +233,12 @@ class _EditorScreenState extends State<EditorScreen> {
       });
     });
     if (ok != true || !mounted) return;
-    note = AppState.I.publish(note, vis, password: pwOn ? pw.text.trim() : null);
-    persisted = true;
-    setState(() {});
+    _vm.publish(vis, password: pwOn ? pw.text.trim() : null);
     _showDone(pwOn);
   }
 
   void _showDone(bool locked) {
-    final link = AppState.noteLink(AppState.I.username, note.slug);
+    final link = AppState.noteLink(_username, note.slug);
     final text = (note.visibility == NoteVis.public ? 'Listed on your profile' : 'Unlisted — only people with the link') +
         (locked ? ' · password protected.' : '.');
     showPaperSheet<void>(context, builder: (ctx) {
@@ -343,18 +304,14 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _preview() {
     Navigator.of(context).push(instantRoute(PublicNoteScreen(
-      username: AppState.I.username,
+      username: _username,
       slug: note.slug,
       ownerNote: note,
     )));
   }
 
   Future<void> _pickFolder() async {
-    final folders = <String>{
-      for (final n in AppState.I.activeNotes)
-        if (n.folder.isNotEmpty) n.folder
-    }.toList()
-      ..sort();
+    final folders = _vm.folders;
     final picked = await showPaperSheet<String>(context, builder: (ctx) {
       final c = NgTheme.colors(ctx);
       Widget row(String label, String value, {String? icon}) {
@@ -394,7 +351,7 @@ class _EditorScreenState extends State<EditorScreen> {
       folder = cleanFolder(name);
       if (folder.isEmpty) return;
     }
-    _meta(() => note = note.copyWith(folder: folder), touch: true);
+    _vm.setFolder(folder);
     _toast(folder.isEmpty ? 'Removed from folder' : 'Moved to $folder');
   }
 
@@ -402,14 +359,14 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Paper colours (8 free + 8 Pro) and paper pattern.
   Widget _paperPicker() {
-    final pro = AppState.I.pro;
+    final pro = ref.watch(proProvider);
     final current = note.paper;
     if (Ng.isProPaper(current)) _morePapers = true;
 
     Widget swatch(NotePaper p, {bool locked = false}) => Tap(
           onTap: () async {
-            if (locked && !await requirePro(context, feature: 'Extra paper colours')) return;
-            _meta(() => note = note.copyWith(color: Ng.hex(p.color)), touch: true);
+            if (locked && !await requirePro(context, feature: 'Extra paper colours') || !mounted) return;
+            _vm.setColor(Ng.hex(p.color));
           },
           label: '${p.name} paper${locked ? ', Pro' : ''}',
           selected: current == p.color,
@@ -442,8 +399,8 @@ class _EditorScreenState extends State<EditorScreen> {
         selected: on,
         semanticLabel: '$label paper${proOnly && !pro ? ', Pro' : ''}',
         onTap: () async {
-          if (proOnly && !await requirePro(context, feature: '$label paper')) return;
-          _meta(() => note = note.copyWith(pattern: id), touch: true);
+          if (proOnly && !await requirePro(context, feature: '$label paper') || !mounted) return;
+          _vm.setPattern(id);
         },
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(label, style: T.sans(size: 12, weight: FontWeight.w500, color: on ? Ng.note : Ng.ink)),
@@ -490,7 +447,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// New, empty notes can start from a template (Pro).
   Widget _templateRow() {
-    final pro = AppState.I.pro;
+    final pro = ref.watch(proProvider);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Text('Start from a template', style: T.sans(size: 12, weight: FontWeight.w700, color: Ng.pencil)),
@@ -517,10 +474,8 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _useTemplate(NoteTemplate t) async {
     if (!await requirePro(context, feature: 'Templates') || !mounted) return;
-    final filled = t.build(DateTime.now());
-    note = note.copyWith(color: Ng.hex(t.paper), pattern: t.checklist ? 'ruled' : null);
-    title.text = filled.$1;
-    body.text = filled.$2;
+    _vm.useTemplate(t);
+    _syncText();
     body.selection = TextSelection.collapsed(offset: body.text.length);
     bodyFocus.requestFocus();
   }
@@ -547,10 +502,8 @@ class _EditorScreenState extends State<EditorScreen> {
   bool get _h24 => MediaQuery.of(context).alwaysUse24HourFormat;
 
   Future<void> _remind() => showReminderSheet(context, note, (changed) {
-        note = changed;
-        // A reminder on a blank new note still deserves a note to open.
-        if (!persisted && note.isEmpty && note.hasReminder) title.text = 'Reminder';
-        _meta(() {});
+        _vm.setReminder(changed);
+        _syncText();
       });
 
   /// "Remind me" chip in the paper's chip row (bell + next ring time).
@@ -587,12 +540,10 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _addTag() async {
     final t = await promptText(context, title: 'Add a tag', label: 'Tag', hint: 'e.g. ideas', okLabel: 'Add tag');
     if (t == null || !mounted) return;
-    final tag = cleanTag(t);
-    if (tag.isEmpty || note.tags.contains(tag)) return;
-    _meta(() => note = note.copyWith(tags: [...note.tags, tag]), touch: true);
+    _vm.addTag(t);
   }
 
-  void _removeTag(String t) => _meta(() => note = note.copyWith(tags: note.tags.where((x) => x != t).toList()), touch: true);
+  void _removeTag(String t) => _vm.removeTag(t);
 
   Future<void> _insertLink() async {
     final sel = body.selection;
@@ -703,7 +654,7 @@ class _EditorScreenState extends State<EditorScreen> {
       case 'md':
       case 'txt':
       case 'pdf':
-        if (_dirty) _save();
+        if (_s.dirty) _vm.save();
         try {
           final name = action == 'md'
               ? await exportMarkdown(note)
@@ -737,9 +688,7 @@ class _EditorScreenState extends State<EditorScreen> {
           okLabel: 'Move to trash',
         );
         if (!ok || !mounted) return;
-        _debounce?.cancel();
-        _dirty = false;
-        if (persisted) AppState.I.trash(note);
+        _vm.trash();
         final nav = Navigator.of(context);
         showToast(context, 'Moved to trash');
         nav.pop();
@@ -792,7 +741,8 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   Widget build(BuildContext context) {
     final c = NgTheme.colors(context);
-    if (missing) {
+    final st = ref.watch(_provider);
+    if (st.missing) {
       return Scaffold(
         body: Desk(
           child: SafeArea(
@@ -815,9 +765,9 @@ class _EditorScreenState extends State<EditorScreen> {
       body: Desk(
         child: SafeArea(
           child: Column(children: [
-            _header(c),
+            _header(c, st),
             _privacyRow(c),
-            if (note.isPublished) _linkBar(),
+            if (st.note.isPublished) _linkBar(),
             Expanded(child: _paper(c)),
             _toolbar(c),
           ]),
@@ -826,15 +776,15 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _header(NgPalette c) {
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
-        final s = AppState.I;
-        final saving = _dirty || (s.pending > 0 && s.connected);
+  Widget _header(NgPalette c, EditorState st) {
+    final s = ref.watch(syncStatusProvider);
+    final note = st.note;
+    return Builder(
+      builder: (context) {
+        final saving = st.dirty || (s.pending > 0 && s.connected);
         Widget icon;
         String label;
-        if (!persisted && note.isEmpty) {
+        if (st.isBlankDraft) {
           icon = NgIcon(NgIcons.lock, size: 16, color: c.pencil);
           label = 'New note · private';
         } else if (saving) {
@@ -964,7 +914,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _linkBar() {
-    final link = AppState.noteLink(AppState.I.username, note.slug);
+    final link = AppState.noteLink(_username, note.slug);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: WobBox(
@@ -1087,7 +1037,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           child: Text('+ tag', style: T.sans(size: 12, weight: FontWeight.w500, color: Ng.rust)),
                         ),
                       ]),
-                      if (!persisted && note.isEmpty) ...[
+                      if (_s.isBlankDraft) ...[
                         const SizedBox(height: 12),
                         _templateRow(),
                       ],

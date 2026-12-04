@@ -1,25 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/app_state.dart';
-import '../data/models.dart';
-import '../core/theme/app_theme.dart';
-import '../core/utils/text.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/grain.dart';
-import '../core/widgets/icons.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/text.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/grain.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../data/models/note.dart';
+import '../viewmodels/trash_viewmodel.dart';
 import '../widgets/note_cards.dart';
-import '../core/widgets/wobbly.dart';
 
-class TrashScreen extends StatelessWidget {
-  const TrashScreen({super.key});
+class TrashView extends ConsumerWidget {
+  const TrashView({super.key});
 
-  int _daysLeft(Note n) {
-    final gone = DateTime.fromMillisecondsSinceEpoch(n.trashedAt).add(const Duration(days: 30));
-    final d = gone.difference(DateTime.now()).inDays;
-    return d < 0 ? 0 : d;
-  }
-
-  Future<void> _actions(BuildContext context, Note n) async {
+  Future<void> _actions(BuildContext context, WidgetRef ref, Note n) async {
+    final vm = ref.read(trashViewModelProvider.notifier);
     final res = await showPaperSheet<String>(context, builder: (ctx) {
       final c = NgTheme.colors(ctx);
       Widget row(String icon, String label, String id, {Color? color}) => Tap(
@@ -51,7 +47,7 @@ class TrashScreen extends StatelessWidget {
     });
     if (!context.mounted || res == null) return;
     if (res == 'restore') {
-      AppState.I.restore(n);
+      vm.restore(n);
       showToast(context, 'Restored to your notes');
     } else if (res == 'delete') {
       final ok = await confirmDialog(
@@ -61,22 +57,21 @@ class TrashScreen extends StatelessWidget {
         okLabel: 'Delete forever',
       );
       if (ok) {
-        AppState.I.deleteForever(n);
+        vm.deleteForever(n);
         if (context.mounted) showToast(context, 'Deleted forever');
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(trashViewModelProvider);
     return Scaffold(
       body: Desk(
         child: SafeArea(
-          child: ListenableBuilder(
-            listenable: AppState.I,
-            builder: (context, _) {
+          child: Builder(
+            builder: (context) {
               final c = NgTheme.colors(context);
-              final items = AppState.I.trashedNotes;
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
@@ -100,7 +95,7 @@ class TrashScreen extends StatelessWidget {
                             okLabel: 'Delete forever',
                           );
                           if (ok) {
-                            AppState.I.emptyTrash();
+                            ref.read(trashViewModelProvider.notifier).emptyTrash();
                             if (context.mounted) showToast(context, 'Trash emptied', bottom: 40);
                           }
                         },
@@ -132,9 +127,9 @@ class TrashScreen extends StatelessWidget {
                               ListNoteRow(
                                 note: items[i],
                                 index: i,
-                                meta: 'Deleted ${relTime(items[i].trashedAt)} · ${_daysLeft(items[i])} days left',
+                                meta: 'Deleted ${relTime(items[i].trashedAt)} · ${TrashViewModel.daysLeft(items[i])} days left',
                                 trailing: NgIcon(NgIcons.history, size: 18, color: c.ink),
-                                onTap: () => _actions(context, items[i]),
+                                onTap: () => _actions(context, ref, items[i]),
                               ),
                             ],
                           ],

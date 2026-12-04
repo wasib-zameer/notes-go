@@ -2,27 +2,29 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/app_state.dart';
 import '../data/models.dart';
+import '../features/notes/presentation/viewmodels/notes_viewmodel.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/text.dart';
 import '../core/widgets/common.dart';
 import '../core/widgets/icons.dart';
-import '../widgets/note_cards.dart';
+import '../features/notes/presentation/widgets/note_cards.dart';
 import '../core/widgets/wobbly.dart';
 import 'author_screen.dart';
 import 'pro_screen.dart';
 import 'public_note_screen.dart';
 import '../app/shell/shell_view.dart';
 
-class PublishedScreen extends StatefulWidget {
+class PublishedScreen extends ConsumerStatefulWidget {
   const PublishedScreen({super.key});
   @override
-  State<PublishedScreen> createState() => _PublishedScreenState();
+  ConsumerState<PublishedScreen> createState() => _PublishedScreenState();
 }
 
-class _PublishedScreenState extends State<PublishedScreen> {
+class _PublishedScreenState extends ConsumerState<PublishedScreen> {
   String filter = 'all';
   Map<String, int> views = {};
   StreamSubscription<Map<String, int>>? _views;
@@ -48,12 +50,15 @@ class _PublishedScreenState extends State<PublishedScreen> {
   Widget build(BuildContext context) {
     final c = NgTheme.colors(context);
     final inset = MediaQuery.of(context).padding.bottom;
+    // Notes from NotesViewModel; profile, connection and Pro still from
+    // AppState until Phase 6/7.
+    final published = ref.watch(notesViewModelProvider).published;
     return ListenableBuilder(
       listenable: AppState.I,
       builder: (context, _) {
         final s = AppState.I;
         final user = s.username;
-        final all = s.publishedNotes;
+        final all = published;
         final items = all.where((n) {
           switch (filter) {
             case 'public':
@@ -256,7 +261,7 @@ class _PublishedScreenState extends State<PublishedScreen> {
               n.visibility == NoteVis.public ? 'Make unlisted' : 'Make public',
               () {
                 final toPublic = n.visibility != NoteVis.public;
-                AppState.I.setVisibility(n, toPublic ? NoteVis.public : NoteVis.unlisted);
+                ref.read(notesViewModelProvider.notifier).setVisibility(n, toPublic ? NoteVis.public : NoteVis.unlisted);
                 _toast(toPublic ? 'Now listed on your profile' : 'Hidden from your profile');
               },
               aria: n.visibility == NoteVis.public
@@ -275,8 +280,9 @@ class _PublishedScreenState extends State<PublishedScreen> {
               );
               if (!ok || !mounted) return;
               final before = n;
-              AppState.I.unpublish(n);
-              _toast('Unpublished — the note is private again', undo: () => AppState.I.restorePublished(before));
+              final notes = ref.read(notesViewModelProvider.notifier);
+              notes.unpublish(n);
+              _toast('Unpublished — the note is private again', undo: () => notes.restorePublished(before));
             }, color: Ng.danger),
           ]),
         ]),

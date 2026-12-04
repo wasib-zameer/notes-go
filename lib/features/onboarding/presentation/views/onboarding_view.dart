@@ -6,7 +6,7 @@ import '../../../../core/widgets/common.dart';
 import '../../../../core/widgets/grain.dart';
 import '../../../../core/widgets/icons.dart';
 import '../../../../core/widgets/wobbly.dart';
-import '../../../../widgets/note_cards.dart';
+import '../../../notes/presentation/widgets/note_cards.dart';
 import '../viewmodels/onboarding_viewmodel.dart';
 
 class _Page {

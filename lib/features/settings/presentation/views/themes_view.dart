@@ -10,7 +10,7 @@ import '../../../../core/widgets/icons.dart';
 import '../../../../core/widgets/wobbly.dart';
 import '../../../../data/models.dart';
 import '../../../../screens/pro_screen.dart';
-import '../../../../widgets/note_cards.dart';
+import '../../../notes/presentation/widgets/note_cards.dart';
 import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../../../pro/pro_provider.dart';
 import '../viewmodels/settings_viewmodel.dart';

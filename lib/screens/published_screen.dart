@@ -274,7 +274,7 @@ class _PublishedScreenState extends State<PublishedScreen> {
                 danger: false,
               );
               if (!ok || !mounted) return;
-              final before = n.copy();
+              final before = n;
               AppState.I.unpublish(n);
               _toast('Unpublished — the note is private again', undo: () => AppState.I.restorePublished(before));
             }, color: Ng.danger),

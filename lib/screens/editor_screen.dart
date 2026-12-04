@@ -54,7 +54,7 @@ class _EditorScreenState extends State<EditorScreen> {
         missing = true;
         note = Note(id: widget.noteId!);
       } else {
-        note = n.copy();
+        note = n;
         persisted = true;
       }
     }
@@ -88,8 +88,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _onText() {
     if (title.text != note.title || body.text != note.content) {
-      note.title = title.text;
-      note.content = body.text;
+      note = note.copyWith(title: title.text, content: body.text);
       _dirty = true;
       _debounce?.cancel();
       _debounce = Timer(const Duration(milliseconds: 600), _save);
@@ -102,7 +101,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _dirty = false;
     if (missing) return;
     if (!persisted && note.isEmpty) return; // don't keep empty drafts
-    AppState.I.saveNote(note, touch: touch, isNew: !persisted);
+    note = AppState.I.saveNote(note, touch: touch, isNew: !persisted);
     persisted = true;
     if (mounted && !_disposed) setState(() {});
   }
@@ -119,19 +118,19 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _togglePin() {
     final was = note.pinned;
-    _meta(() => note.pinned = !was);
+    _meta(() => note = note.copyWith(pinned: !was));
     _toast(was ? 'Unpinned' : 'Pinned to top');
   }
 
   void _toggleFav() {
     final was = note.fav;
-    _meta(() => note.fav = !was);
+    _meta(() => note = note.copyWith(fav: !was));
     _toast(was ? 'Removed from favorites' : 'Added to favorites');
   }
 
   void _makePrivate() {
     if (!note.isPublished) return;
-    AppState.I.unpublish(note);
+    note = AppState.I.unpublish(note);
     setState(() {});
     _toast('Private again — link turned off');
   }
@@ -271,7 +270,7 @@ class _EditorScreenState extends State<EditorScreen> {
       });
     });
     if (ok != true || !mounted) return;
-    AppState.I.publish(note, vis, password: pwOn ? pw.text.trim() : null);
+    note = AppState.I.publish(note, vis, password: pwOn ? pw.text.trim() : null);
     persisted = true;
     setState(() {});
     _showDone(pwOn);
@@ -395,7 +394,7 @@ class _EditorScreenState extends State<EditorScreen> {
       folder = cleanFolder(name);
       if (folder.isEmpty) return;
     }
-    _meta(() => note.folder = folder, touch: true);
+    _meta(() => note = note.copyWith(folder: folder), touch: true);
     _toast(folder.isEmpty ? 'Removed from folder' : 'Moved to $folder');
   }
 
@@ -410,7 +409,7 @@ class _EditorScreenState extends State<EditorScreen> {
     Widget swatch(NotePaper p, {bool locked = false}) => Tap(
           onTap: () async {
             if (locked && !await requirePro(context, feature: 'Extra paper colours')) return;
-            _meta(() => note.color = Ng.hex(p.color), touch: true);
+            _meta(() => note = note.copyWith(color: Ng.hex(p.color)), touch: true);
           },
           label: '${p.name} paper${locked ? ', Pro' : ''}',
           selected: current == p.color,
@@ -444,7 +443,7 @@ class _EditorScreenState extends State<EditorScreen> {
         semanticLabel: '$label paper${proOnly && !pro ? ', Pro' : ''}',
         onTap: () async {
           if (proOnly && !await requirePro(context, feature: '$label paper')) return;
-          _meta(() => note.pattern = id, touch: true);
+          _meta(() => note = note.copyWith(pattern: id), touch: true);
         },
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(label, style: T.sans(size: 12, weight: FontWeight.w500, color: on ? Ng.note : Ng.ink)),
@@ -519,8 +518,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _useTemplate(NoteTemplate t) async {
     if (!await requirePro(context, feature: 'Templates') || !mounted) return;
     final filled = t.build(DateTime.now());
-    note.color = Ng.hex(t.paper);
-    if (t.checklist) note.pattern = 'ruled';
+    note = note.copyWith(color: Ng.hex(t.paper), pattern: t.checklist ? 'ruled' : null);
     title.text = filled.$1;
     body.text = filled.$2;
     body.selection = TextSelection.collapsed(offset: body.text.length);
@@ -548,7 +546,8 @@ class _EditorScreenState extends State<EditorScreen> {
 
   bool get _h24 => MediaQuery.of(context).alwaysUse24HourFormat;
 
-  Future<void> _remind() => showReminderSheet(context, note, () {
+  Future<void> _remind() => showReminderSheet(context, note, (changed) {
+        note = changed;
         // A reminder on a blank new note still deserves a note to open.
         if (!persisted && note.isEmpty && note.hasReminder) title.text = 'Reminder';
         _meta(() {});
@@ -590,10 +589,10 @@ class _EditorScreenState extends State<EditorScreen> {
     if (t == null || !mounted) return;
     final tag = cleanTag(t);
     if (tag.isEmpty || note.tags.contains(tag)) return;
-    _meta(() => note.tags = [...note.tags, tag], touch: true);
+    _meta(() => note = note.copyWith(tags: [...note.tags, tag]), touch: true);
   }
 
-  void _removeTag(String t) => _meta(() => note.tags = note.tags.where((x) => x != t).toList(), touch: true);
+  void _removeTag(String t) => _meta(() => note = note.copyWith(tags: note.tags.where((x) => x != t).toList()), touch: true);
 
   Future<void> _insertLink() async {
     final sel = body.selection;

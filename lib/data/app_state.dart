@@ -266,9 +266,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Saves a note (and its public copy when it's published).
-  void saveNote(Note n, {bool touch = true, bool isNew = false}) {
-    if (user == null) return;
-    if (touch) n.updatedAt = DateTime.now().millisecondsSinceEpoch;
+  Note saveNote(Note n, {bool touch = true, bool isNew = false}) {
+    if (user == null) return n;
+    if (touch) n = n.copyWith(updatedAt: DateTime.now().millisecondsSinceEpoch);
     final up = <String, Object?>{'users/$uid/notes/${n.id}': n.toMap()};
     if (n.isPublished && n.slug.isNotEmpty && profile != null) up.addAll(_publicPaths(n));
     if (isNew) {
@@ -283,6 +283,7 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     _track(_db.update(up));
+    return n;
   }
 
   Map<String, Object?> _publicPaths(Note n) {
@@ -334,19 +335,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// Publishes [n] as public or unlisted, optionally behind a password.
-  void publish(Note n, NoteVis vis, {String? password}) {
-    if (profile == null || vis == NoteVis.private) return;
-    if (n.slug.isEmpty) n.slug = _uniqueSlug(n);
-    if (!n.isPublished || n.publishedAt == 0) n.publishedAt = DateTime.now().millisecondsSinceEpoch;
-    n.visibility = vis;
-    if (password != null && password.isNotEmpty) {
-      n.locked = true;
-      n.lockKey = lockKeyFor(n.slug, password);
-    } else {
-      n.locked = false;
-      n.lockKey = '';
-    }
-    saveNote(n, touch: false);
+  Note publish(Note n, NoteVis vis, {String? password}) {
+    if (profile == null || vis == NoteVis.private) return n;
+    if (n.slug.isEmpty) n = n.copyWith(slug: _uniqueSlug(n));
+    if (!n.isPublished || n.publishedAt == 0) n = n.copyWith(publishedAt: DateTime.now().millisecondsSinceEpoch);
+    final locked = password != null && password.isNotEmpty;
+    n = n.copyWith(visibility: vis, locked: locked, lockKey: locked ? lockKeyFor(n.slug, password) : '');
+    return saveNote(n, touch: false);
   }
 
   /// Re-publishes a note exactly as it was (used by Undo).
@@ -354,37 +349,31 @@ class AppState extends ChangeNotifier {
 
   void setVisibility(Note n, NoteVis vis) {
     if (!n.isPublished || vis == NoteVis.private) return;
-    n.visibility = vis;
-    saveNote(n, touch: false);
+    saveNote(n.copyWith(visibility: vis), touch: false);
   }
 
-  void unpublish(Note n) {
+  Note unpublish(Note n) {
     final up = <String, Object?>{};
     if (n.slug.isNotEmpty && username.isNotEmpty) {
       up['publicNotes/$username/${n.slug}'] = null;
       up['profiles/$username/notes/${n.slug}'] = null;
       up['lockedNotes/$username/${n.slug}'] = null;
     }
-    n.visibility = NoteVis.private;
-    n.locked = false;
-    n.lockKey = '';
-    n.publishedAt = 0;
+    n = n.copyWith(visibility: NoteVis.private, locked: false, lockKey: '', publishedAt: 0);
     up['users/$uid/notes/${n.id}'] = n.toMap();
+    final i = notes.indexWhere((x) => x.id == n.id);
+    if (i >= 0) notes[i] = n;
     notifyListeners();
     _track(_db.update(up));
+    return n;
   }
 
   void trash(Note n) {
-    if (n.isPublished) unpublish(n);
-    n.trashedAt = DateTime.now().millisecondsSinceEpoch;
-    n.pinned = false;
-    saveNote(n, touch: false);
+    if (n.isPublished) n = unpublish(n);
+    saveNote(n.copyWith(trashedAt: DateTime.now().millisecondsSinceEpoch, pinned: false), touch: false);
   }
 
-  void restore(Note n) {
-    n.trashedAt = 0;
-    saveNote(n, touch: false);
-  }
+  void restore(Note n) => saveNote(n.copyWith(trashedAt: 0), touch: false);
 
   void deleteForever(Note n) {
     notes.removeWhere((x) => x.id == n.id);

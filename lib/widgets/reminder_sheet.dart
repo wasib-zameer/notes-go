@@ -10,8 +10,8 @@ import '../core/widgets/icons.dart';
 import '../core/widgets/wobbly.dart';
 
 /// "Remind me" sheet: quick picks, a custom date & time, and repeat.
-/// Changes [note] in place and calls [onChanged] so the caller saves it.
-Future<void> showReminderSheet(BuildContext context, Note note, VoidCallback onChanged) async {
+/// Calls [onChanged] with the changed note so the caller saves it.
+Future<void> showReminderSheet(BuildContext context, Note note, ValueChanged<Note> onChanged) async {
   final settings = ProviderScope.containerOf(context, listen: false).read(settingsViewModelProvider);
   final h24 = MediaQuery.of(context).alwaysUse24HourFormat;
   final now = DateTime.now();
@@ -147,8 +147,7 @@ Future<void> showReminderSheet(BuildContext context, Note note, VoidCallback onC
   if (result == null || !context.mounted) return;
   final (picked, rep) = result;
   if (picked == null) {
-    note.setReminder(null);
-    onChanged();
+    onChanged(note.withReminder(null));
     showToast(context, 'Reminder removed', top: 74, bottom: null);
     return;
   }
@@ -156,8 +155,8 @@ Future<void> showReminderSheet(BuildContext context, Note note, VoidCallback onC
     showToast(context, 'Pick a time in the future', top: 74, bottom: null);
     return;
   }
-  note.setReminder(picked, repeat: rep);
-  onChanged();
+  final changed = note.withReminder(picked, repeat: rep);
+  onChanged(changed);
   if (!ReminderService.supported) {
     showToast(context, 'Saved — reminders ring on the NotesGo phone app', top: 74, bottom: null);
     return;
@@ -180,7 +179,7 @@ Future<void> showReminderSheet(BuildContext context, Note note, VoidCallback onC
   showToast(
     context,
     allowed
-        ? 'Reminder set · ${noteReminderLabel(note, h24: h24)}'
+        ? 'Reminder set · ${noteReminderLabel(changed, h24: h24)}'
         : 'Saved, but notifications are off for NotesGo',
     top: 74,
     bottom: null,

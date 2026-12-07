@@ -12,7 +12,6 @@ import '../../../../core/widgets/icons.dart';
 import '../../../../core/widgets/wobbly.dart';
 import '../../../../core/services/firebase/sync_status_provider.dart';
 import '../../../../data/app_state.dart' show AppState;
-import '../../../../screens/author_screen.dart';
 import '../../../../screens/pro_screen.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
@@ -21,6 +20,8 @@ import '../../../notes/presentation/viewmodels/notes_viewmodel.dart';
 import '../../../notes/presentation/views/trash_view.dart';
 import '../../../notes/presentation/widgets/reminder_labels.dart';
 import '../../../pro/pro_provider.dart';
+import '../../../publishing/data/public_links.dart';
+import '../../../publishing/presentation/views/author_view.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import 'themes_view.dart';
 
@@ -101,10 +102,10 @@ class SettingsView extends ConsumerWidget {
                     dashed: true,
                     alignment: Alignment.center,
                     onTap: () => Navigator.of(context)
-                        .push(instantRoute(AuthorScreen(username: p?.username ?? ''))),
+                        .push(instantRoute(AuthorView(username: p?.username ?? ''))),
                     semanticLabel: 'View my public page',
                     child: Text(
-                      'View my public page · ${AppState.profileLink(p?.username ?? '')}',
+                      'View my public page · ${PublicLinks.profileLink(p?.username ?? '')}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: T.sans(size: 14, weight: FontWeight.w700, color: c.rust),
@@ -315,7 +316,7 @@ class SettingsView extends ConsumerWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           HandTitle('Edit profile', size: 28),
           const SizedBox(height: 6),
-          Text('Shown on your public page at ${AppState.profileLink(p.username)}',
+          Text('Shown on your public page at ${PublicLinks.profileLink(p.username)}',
               style: T.sans(size: 13, color: c.pencil)),
           const SizedBox(height: 14),
           NgField(label: 'Your name', controller: name),

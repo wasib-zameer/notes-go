@@ -1,62 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/app_state.dart';
-import '../data/models.dart';
-import '../core/theme/app_theme.dart';
-import '../core/utils/text.dart';
-import '../core/widgets/common.dart';
-import '../core/widgets/grain.dart';
-import '../core/widgets/icons.dart';
+import '../../../../app/shell/shell_view.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/parse.dart';
+import '../../../../core/utils/text.dart';
+import '../../../../core/widgets/common.dart';
+import '../../../../core/widgets/grain.dart';
+import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/wobbly.dart';
+import '../../data/models/public_profile.dart';
+import '../../data/public_links.dart';
+import '../viewmodels/author_viewmodel.dart';
 import '../widgets/page_look.dart';
-import '../core/widgets/wobbly.dart';
-import 'public_note_screen.dart';
-import '../app/shell/shell_view.dart';
+import 'public_note_view.dart';
 
 /// Public author page: notesgo/@username.
-class AuthorScreen extends StatefulWidget {
+class AuthorView extends ConsumerWidget {
   final String username;
   final bool standalone;
-  const AuthorScreen({super.key, required this.username, this.standalone = false});
+  const AuthorView({super.key, required this.username, this.standalone = false});
 
-  @override
-  State<AuthorScreen> createState() => _AuthorScreenState();
-}
-
-class _AuthorScreenState extends State<AuthorScreen> {
-  PublicProfile? profile;
-  bool loading = true;
-  String? error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      profile = await AppState.I.fetchProfile(widget.username);
-    } catch (e) {
-      error = 'Couldn’t load this page. Check your connection.';
-    }
-    if (mounted) setState(() => loading = false);
-  }
-
-  void _copy() {
-    Clipboard.setData(ClipboardData(text: AppState.https(AppState.profileLink(widget.username))));
+  void _copy(BuildContext context) {
+    Clipboard.setData(ClipboardData(text: PublicLinks.https(PublicLinks.profileLink(username))));
     showToast(context, 'Profile link copied', bottom: 28);
   }
 
-  void _open(NoteSummary s) => Navigator.of(context).push(instantRoute(
-        PublicNoteScreen(username: widget.username, slug: s.slug, standalone: widget.standalone),
+  void _open(BuildContext context, NoteSummary s) => Navigator.of(context).push(instantRoute(
+        PublicNoteView(username: username, slug: s.slug, standalone: standalone),
       ));
 
   @override
-  Widget build(BuildContext context) =>
-      PageLookTheme(look: profile?.look, child: Builder(builder: _page));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = ref.watch(authorViewModelProvider(username));
+    return PageLookTheme(look: page.value?.look, child: Builder(builder: (context) => _page(context, page)));
+  }
 
-  Widget _page(BuildContext context) {
+  Widget _page(BuildContext context, AsyncValue<PublicProfile?> page) {
     final c = NgTheme.colors(context);
     final canPop = Navigator.of(context).canPop();
     return Scaffold(
@@ -76,27 +57,28 @@ class _AuthorScreenState extends State<AuthorScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   leading: NgIcon(NgIcons.link.replaceAll('stroke-width="1.8"', 'stroke-width="1.9"'),
                       size: 18, color: c.ink),
-                  onTap: _copy,
+                  onTap: () => _copy(context),
                 ),
               ]),
             ),
-            Expanded(child: _body(context, c)),
+            Expanded(child: _body(context, c, page)),
           ]),
         ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, NgPalette c) {
-    if (loading) return const Center(child: Logo(size: 34));
-    final p = profile;
+  Widget _body(BuildContext context, NgPalette c, AsyncValue<PublicProfile?> page) {
+    if (page.isLoading) return const Center(child: Logo(size: 34));
+    final error = page.hasError ? 'Couldn’t load this page. Check your connection.' : null;
+    final p = page.value;
     if (p == null) {
       return Padding(
         padding: const EdgeInsets.all(28),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           HandTitle(error == null ? 'No one here by that name' : 'Hmm, no connection', size: 28, align: TextAlign.center),
           const SizedBox(height: 10),
-          Text(error ?? '@${widget.username} doesn’t have a public page.',
+          Text(error ?? '@$username doesn’t have a public page.',
               textAlign: TextAlign.center, style: T.sans(size: 14, color: c.pencil)),
         ]),
       );
@@ -119,7 +101,7 @@ class _AuthorScreenState extends State<AuthorScreen> {
           const SizedBox(height: 14),
           HandTitle(p.name, size: 34, height: 1, align: TextAlign.center),
           const SizedBox(height: 6),
-          Text(AppState.profileLink(p.username), style: T.sans(size: 14, color: c.pencil)),
+          Text(PublicLinks.profileLink(p.username), style: T.sans(size: 14, color: c.pencil)),
           if (p.bio.isNotEmpty) ...[
             const SizedBox(height: 12),
             ConstrainedBox(
@@ -178,7 +160,7 @@ class _AuthorScreenState extends State<AuthorScreen> {
       rotate: i.isEven ? -.8 : .7,
       padding: featured ? const EdgeInsets.fromLTRB(18, 18, 18, 16) : const EdgeInsets.all(16),
       color: paper,
-      onTap: () => _open(n),
+      onTap: () => _open(context, n),
       semanticLabel: n.title,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [

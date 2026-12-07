@@ -5,7 +5,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/text.dart';
 import '../../../../core/widgets/common.dart';
 import '../../../../core/widgets/wobbly.dart';
-import '../../../../data/app_state.dart';
+import '../../../publishing/data/public_links.dart';
 import '../viewmodels/setup_profile_viewmodel.dart';
 import '../widgets/auth_frame.dart';
 
@@ -99,7 +99,7 @@ class _SetupProfileViewState extends ConsumerState<SetupProfileView> {
         labelExtra: Text(' · your public address', style: T.sans(size: 13, color: c.pencil)),
         controller: user,
         variant: Wob.a,
-        prefix: Text('${AppState.publicHost}/@', style: T.sans(size: 14, color: c.pencil)),
+        prefix: Text('${PublicLinks.host}/@', style: T.sans(size: 14, color: c.pencil)),
         onChanged: vm.setUsername,
       ),
       const SizedBox(height: 5),

@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/firebase/database_service.dart';
 import '../../../core/services/storage/preferences.dart';
-import '../../../data/models.dart' show asMap;
+import '../../../core/utils/parse.dart';
 import 'models/app_settings.dart';
 
 /// Settings in the Realtime Database (users/{uid}/settings) plus the copy

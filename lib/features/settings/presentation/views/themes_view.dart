@@ -8,11 +8,12 @@ import '../../../../core/widgets/common.dart';
 import '../../../../core/widgets/grain.dart';
 import '../../../../core/widgets/icons.dart';
 import '../../../../core/widgets/wobbly.dart';
-import '../../../../data/models.dart';
 import '../../../../screens/pro_screen.dart';
+import '../../../notes/data/models/note.dart';
 import '../../../notes/presentation/widgets/note_cards.dart';
 import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../../../pro/pro_provider.dart';
+import '../../../publishing/data/models/page_look.dart';
 import '../viewmodels/settings_viewmodel.dart';
 
 /// Themes & style: every look setting in one place, shown as a grid of
@@ -44,7 +45,7 @@ class ThemesView extends ConsumerWidget {
     final theme = ref.watch(themeProvider);
     final pro = ref.watch(proProvider);
     final vm = ref.read(settingsViewModelProvider.notifier);
-    final look = ref.watch(profileViewModelProvider.select((p) => p.value?.look)) ?? PageLook();
+    final look = ref.watch(profileViewModelProvider.select((p) => p.value?.look)) ?? const PageLook();
     final profileVm = ref.read(profileViewModelProvider.notifier);
     final c = NgTheme.colors(context);
 
@@ -53,11 +54,9 @@ class ThemesView extends ConsumerWidget {
       apply();
     }
 
-    Future<void> pickLook(String feature, void Function(PageLook l) f) async {
+    Future<void> pickLook(String feature, PageLook Function(PageLook l) f) async {
       if (!await requirePro(context, feature: feature)) return;
-      final l = PageLook(desk: look.desk, font: look.font, badge: look.badge);
-      f(l);
-      profileVm.updateLook(l);
+      profileVm.updateLook(f(look));
     }
 
     final currentDesk = set.dark ? 'dark' : (pro ? set.desk : 'paper');
@@ -196,7 +195,7 @@ class ThemesView extends ConsumerWidget {
                         previewHeight: 74,
                         compact: true,
                         preview: _DeskPreview(palette: NgPalette.forDesk(d.$1), font: look.font, small: true),
-                        onTap: () => pickLook('Public page colours', (l) => l.desk = d.$1),
+                        onTap: () => pickLook('Public page colours', (l) => l.copyWith(desk: d.$1)),
                       ),
                   ]),
                   const SizedBox(height: 14),
@@ -211,7 +210,7 @@ class ThemesView extends ConsumerWidget {
                         previewHeight: 60,
                         compact: true,
                         preview: _FontPreview(font: f.$1),
-                        onTap: () => pickLook('Public page fonts', (l) => l.font = f.$1),
+                        onTap: () => pickLook('Public page fonts', (l) => l.copyWith(font: f.$1)),
                       ),
                   ]),
                   const SizedBox(height: 14),
@@ -219,7 +218,7 @@ class ThemesView extends ConsumerWidget {
                     title: 'Show “written in NotesGo”',
                     sub: 'The small line under your public notes',
                     value: look.badge || !pro,
-                    onTap: () => pickLook('Hiding the NotesGo line', (l) => l.badge = !(look.badge || !pro)),
+                    onTap: () => pickLook('Hiding the NotesGo line', (l) => l.copyWith(badge: !(look.badge || !pro))),
                   ),
                   const SizedBox(height: 26),
 

@@ -1,4 +1,4 @@
-import '../../../../data/models.dart' show asBool, asInt, asStr;
+import '../../../../core/utils/parse.dart';
 
 /// The signed-in user's look & feel and note defaults
 /// (users/{uid}/settings, cached on the phone for the first frame).

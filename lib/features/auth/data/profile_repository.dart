@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/firebase/auth_service.dart';
 import '../../../core/services/firebase/database_service.dart';
-import '../../../data/models.dart' show PageLook, asMap;
+import '../../../core/utils/parse.dart';
+import '../../publishing/data/models/page_look.dart';
 import 'models/profile.dart';
 
 /// The writer's profile and @username:

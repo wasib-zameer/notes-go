@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The Realtime Database: offline persistence, keepSynced, references and
-/// multi-path updates. Paths stay exactly as they are (see AppState).
+/// multi-path updates. Each feature repository owns its paths.
 class DatabaseService {
   DatabaseService._();
   static final DatabaseService I = DatabaseService._();

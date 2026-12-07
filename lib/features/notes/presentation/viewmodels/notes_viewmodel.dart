@@ -4,11 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/parse.dart';
-import '../../../../core/utils/text.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/data/models/profile.dart';
 import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../../../pro/pro_provider.dart';
+import '../../../publishing/data/publishing_repository.dart';
 import '../../../settings/presentation/viewmodels/settings_viewmodel.dart';
 import '../../data/models/note.dart';
 import '../../data/notes_repository.dart';
@@ -51,6 +51,9 @@ class NotesState {
 /// Writes are optimistic: the change shows on screen at once, then goes to
 /// [NotesRepository] (phone cache first, server when online). Shared by Home,
 /// Editor, Trash, Search, Published, Settings and the reminders.
+///
+/// Saving a published note also refreshes its public copy in the same
+/// update; publish / unpublish themselves live in PublishedViewModel.
 class NotesViewModel extends Notifier<NotesState> {
   NotesRepository get _repo => ref.read(notesRepositoryProvider);
   String? _uid;
@@ -112,15 +115,21 @@ class NotesViewModel extends Notifier<NotesState> {
     return Note(id: id, title: title, color: color, pattern: pattern, createdAt: now, updatedAt: now);
   }
 
-  /// Saves [n] (and its public copy when published). Returns the saved note
-  /// ([touch] stamps a new updatedAt).
-  Note save(Note n, {bool touch = true, bool isNew = false}) {
+  /// Saves [n] (and its public copy when published), plus [extra] paths in
+  /// the same update. Returns the saved note ([touch] stamps a new updatedAt).
+  Note save(Note n, {bool touch = true, bool isNew = false, Map<String, Object?> extra = const {}}) {
     final uid = _uid;
     if (uid == null) return n;
     if (touch) n = n.copyWith(updatedAt: DateTime.now().millisecondsSinceEpoch);
     final nextColor = isNew ? ref.read(settingsViewModelProvider.notifier).advanceNextColor() : null;
+    final author = _profile;
+    final up = <String, Object?>{
+      ...extra,
+      if (n.isPublished && n.slug.isNotEmpty && author != null)
+        ...ref.read(publishingRepositoryProvider).publicCopy(uid, n, author),
+    };
     _put(n);
-    _repo.save(uid, n, author: _profile, nextColor: nextColor);
+    _repo.save(uid, n, extra: up, nextColor: nextColor);
     return n;
   }
 
@@ -128,8 +137,12 @@ class NotesViewModel extends Notifier<NotesState> {
 
   /// Moves [n] to Trash (unpublishing it first) for [NotesRepository.trashDays] days.
   void trash(Note n) {
-    if (n.isPublished) n = unpublish(n);
-    save(n.copyWith(trashedAt: DateTime.now().millisecondsSinceEpoch, pinned: false), touch: false);
+    var extra = const <String, Object?>{};
+    if (n.isPublished) {
+      extra = ref.read(publishingRepositoryProvider).removePublicCopy(_profile?.username ?? '', n.slug);
+      n = PublishingRepository.unpublished(n);
+    }
+    save(n.copyWith(trashedAt: DateTime.now().millisecondsSinceEpoch, pinned: false), touch: false, extra: extra);
   }
 
   void restore(Note n) => save(n.copyWith(trashedAt: 0), touch: false);
@@ -147,48 +160,6 @@ class NotesViewModel extends Notifier<NotesState> {
     if (uid == null || ids.isEmpty) return;
     state = NotesState(all: state.all.where((x) => !x.isTrashed).toList(), loaded: state.loaded);
     _repo.deleteAll(uid, ids);
-  }
-
-  // ───────────── publishing (moves to the publishing feature in Phase 6) ─────────────
-
-  String _uniqueSlug(Note n) {
-    final base = slugify(n.displayTitle);
-    final taken = state.all.where((x) => x.id != n.id && x.slug.isNotEmpty).map((x) => x.slug).toSet();
-    var s = base;
-    var i = 2;
-    while (taken.contains(s)) {
-      s = '$base-${i++}';
-    }
-    return s;
-  }
-
-  /// Publishes [n] as public or unlisted, optionally behind a password.
-  Note publish(Note n, NoteVis vis, {String? password}) {
-    if (_profile == null || vis == NoteVis.private) return n;
-    if (n.slug.isEmpty) n = n.copyWith(slug: _uniqueSlug(n));
-    if (!n.isPublished || n.publishedAt == 0) n = n.copyWith(publishedAt: DateTime.now().millisecondsSinceEpoch);
-    final locked = password != null && password.isNotEmpty;
-    n = n.copyWith(visibility: vis, locked: locked, lockKey: locked ? lockKeyFor(n.slug, password) : '');
-    return save(n, touch: false);
-  }
-
-  /// Re-publishes a note exactly as it was (used by Undo).
-  void restorePublished(Note snapshot) => save(snapshot, touch: false);
-
-  void setVisibility(Note n, NoteVis vis) {
-    if (!n.isPublished || vis == NoteVis.private) return;
-    save(n.copyWith(visibility: vis), touch: false);
-  }
-
-  /// Makes [n] private again and turns its link off. Returns the private note.
-  Note unpublish(Note n) {
-    final slug = n.slug;
-    n = n.copyWith(visibility: NoteVis.private, locked: false, lockKey: '', publishedAt: 0);
-    final uid = _uid;
-    if (uid == null) return n;
-    _put(n);
-    _repo.saveUnpublished(uid, n, username: _profile?.username ?? '', slug: slug);
-    return n;
   }
 }
 

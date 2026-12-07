@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../data/models.dart';
-import '../core/theme/app_theme.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../data/models/page_look.dart';
 
 /// Dresses a public page in its writer's chosen look (NotesGo Pro).
 /// The default look leaves the reader's own app theme alone.

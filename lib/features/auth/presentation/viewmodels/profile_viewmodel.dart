@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../data/models.dart' show PageLook;
 import '../../../notes/presentation/viewmodels/notes_viewmodel.dart';
+import '../../../publishing/data/models/page_look.dart';
 import '../../data/auth_repository.dart';
 import '../../data/models/profile.dart';
 import '../../data/profile_repository.dart';

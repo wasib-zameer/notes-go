@@ -7,7 +7,7 @@ import '../../core/widgets/grain.dart';
 import '../../core/widgets/icons.dart';
 import '../../core/widgets/wobbly.dart';
 import '../../features/notes/presentation/views/home_view.dart';
-import '../../screens/published_screen.dart';
+import '../../features/publishing/presentation/views/published_view.dart';
 import '../../features/search/presentation/views/search_view.dart';
 import '../../features/settings/presentation/views/settings_view.dart';
 
@@ -104,7 +104,7 @@ class ShellState extends State<Shell> with RouteAware {
                   children: [
                     const HomeView(),
                     SearchView(key: searchKey),
-                    const PublishedScreen(),
+                    const PublishedView(),
                     const SettingsView(),
                   ],
                 ),

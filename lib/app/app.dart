@@ -9,9 +9,9 @@ import '../core/theme/theme_provider.dart';
 import '../core/widgets/common.dart';
 import '../core/widgets/grain.dart';
 import '../core/widgets/ui_scale.dart';
+import '../features/publishing/presentation/views/author_view.dart';
+import '../features/publishing/presentation/views/public_note_view.dart';
 import '../features/settings/presentation/viewmodels/settings_viewmodel.dart';
-import '../screens/author_screen.dart';
-import '../screens/public_note_screen.dart';
 import 'auth_gate.dart';
 import 'shell/shell_view.dart';
 
@@ -43,8 +43,8 @@ class NotesGoApp extends ConsumerWidget {
       home = _SetupError(setupError!);
     } else if (route != null) {
       home = route.slug == null
-          ? AuthorScreen(username: route.user, standalone: true)
-          : PublicNoteScreen(username: route.user, slug: route.slug!, standalone: true);
+          ? AuthorView(username: route.user, standalone: true)
+          : PublicNoteView(username: route.user, slug: route.slug!, standalone: true);
     } else {
       home = const AuthGate();
     }

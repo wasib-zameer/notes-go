@@ -13,11 +13,11 @@ import '../../../../core/widgets/common.dart';
 import '../../../../core/widgets/grain.dart';
 import '../../../../core/widgets/icons.dart';
 import '../../../../core/widgets/wobbly.dart';
-import '../../../../data/app_state.dart' show AppState;
 import '../../../../screens/pro_screen.dart';
-import '../../../../screens/public_note_screen.dart';
 import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../../../pro/pro_provider.dart';
+import '../../../publishing/data/public_links.dart';
+import '../../../publishing/presentation/views/public_note_view.dart';
 import '../../data/models/note.dart';
 import '../../data/templates.dart';
 import '../viewmodels/editor_viewmodel.dart';
@@ -102,7 +102,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
       _toast('Publish first to get a link');
       return;
     }
-    Clipboard.setData(ClipboardData(text: AppState.https(AppState.noteLink(_username, note.slug))));
+    Clipboard.setData(ClipboardData(text: PublicLinks.https(PublicLinks.noteLink(_username, note.slug))));
     _toast('Link copied');
   }
 
@@ -117,7 +117,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
     var pwOn = false;
     final pw = TextEditingController();
     final username = _username;
-    final link = AppState.noteLink(username, note.slug.isEmpty ? slugify(note.displayTitle) : note.slug);
+    final link = PublicLinks.noteLink(username, note.slug.isEmpty ? slugify(note.displayTitle) : note.slug);
     final ok = await showPaperSheet<bool>(context, label: 'Cancel publishing', builder: (ctx) {
       return StatefulBuilder(builder: (ctx, setS) {
         final c = NgTheme.colors(ctx);
@@ -238,7 +238,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
   }
 
   void _showDone(bool locked) {
-    final link = AppState.noteLink(_username, note.slug);
+    final link = PublicLinks.noteLink(_username, note.slug);
     final text = (note.visibility == NoteVis.public ? 'Listed on your profile' : 'Unlisted — only people with the link') +
         (locked ? ' · password protected.' : '.');
     showPaperSheet<void>(context, builder: (ctx) {
@@ -281,7 +281,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
                 variant: Wob.b,
                 fontSize: 14,
                 padding: EdgeInsets.zero,
-                onTap: () => shareText(AppState.https(link), subject: note.displayTitle),
+                onTap: () => shareText(PublicLinks.https(link), subject: note.displayTitle),
               ),
             ),
             const SizedBox(width: 8),
@@ -303,7 +303,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
   }
 
   void _preview() {
-    Navigator.of(context).push(instantRoute(PublicNoteScreen(
+    Navigator.of(context).push(instantRoute(PublicNoteView(
       username: _username,
       slug: note.slug,
       ownerNote: note,
@@ -914,7 +914,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
   }
 
   Widget _linkBar() {
-    final link = AppState.noteLink(_username, note.slug);
+    final link = PublicLinks.noteLink(_username, note.slug);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: WobBox(

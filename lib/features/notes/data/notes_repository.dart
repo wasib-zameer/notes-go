@@ -2,8 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/firebase/database_service.dart';
 import '../../../core/utils/parse.dart';
-import '../../../core/utils/text.dart';
-import '../../auth/data/models/profile.dart';
 import 'models/note.dart';
 
 /// The signed-in user's notes in the Realtime Database:
@@ -12,9 +10,9 @@ import 'models/note.dart';
 /// Every write goes through [DatabaseService.track]: it lands in the phone's
 /// offline cache right away, is counted as pending, and syncs when online.
 ///
-/// Saving a published note also refreshes its public copy (publicNotes/,
-/// profiles/{username}/notes/, lockedNotes/) in the same multi-path update.
-/// Those paths move to PublishingRepository in Phase 6.
+/// [save] takes [extra] paths written in the same multi-path update — e.g.
+/// the public copy of a published note (PublishingRepository), so the note
+/// and its public copy always change together.
 class NotesRepository {
   NotesRepository(this._db);
 
@@ -36,25 +34,11 @@ class NotesRepository {
   /// A new note id, made on the phone (works offline).
   String newId(String uid) => _db.newKey(_notes(uid)) ?? DateTime.now().microsecondsSinceEpoch.toString();
 
-  /// Saves [n] (plus its public copy when published and [author] is known).
+  /// Saves [n], plus [extra] paths in the same update.
   /// [nextColor] also stores the next paper colour for a brand-new note.
-  void save(String uid, Note n, {Profile? author, int? nextColor}) {
-    final up = <String, Object?>{_note(uid, n.id): n.toMap()};
-    if (n.isPublished && n.slug.isNotEmpty && author != null) up.addAll(_publicPaths(uid, n, author));
+  void save(String uid, Note n, {Map<String, Object?> extra = const {}, int? nextColor}) {
+    final up = <String, Object?>{...extra, _note(uid, n.id): n.toMap()};
     if (nextColor != null) up['users/$uid/settings/nextColor'] = nextColor;
-    _db.track(_db.update(up));
-  }
-
-  /// Writes [n] (already made private) and removes its public copy under
-  /// [username] / [slug].
-  void saveUnpublished(String uid, Note n, {required String username, required String slug}) {
-    final up = <String, Object?>{};
-    if (slug.isNotEmpty && username.isNotEmpty) {
-      up['publicNotes/$username/$slug'] = null;
-      up['profiles/$username/notes/$slug'] = null;
-      up['lockedNotes/$username/$slug'] = null;
-    }
-    up[_note(uid, n.id)] = n.toMap();
     _db.track(_db.update(up));
   }
 
@@ -71,43 +55,6 @@ class NotesRepository {
   void purgeOldTrash(String uid, List<Note> notes) {
     final cutoff = DateTime.now().subtract(const Duration(days: trashDays)).millisecondsSinceEpoch;
     deleteAll(uid, notes.where((n) => n.isTrashed && n.trashedAt < cutoff).map((n) => n.id));
-  }
-
-  Map<String, Object?> _publicPaths(String uid, Note n, Profile author) {
-    final u = author.username;
-    final base = 'publicNotes/$u/${n.slug}';
-    return {
-      base: {
-        'uid': uid,
-        'noteId': n.id,
-        'title': n.displayTitle,
-        'content': n.locked ? '' : n.content,
-        'authorName': author.name,
-        'folder': n.folder,
-        'tags': n.tags,
-        'color': n.color,
-        'locked': n.locked,
-        'visibility': n.visibility.name,
-        'publishedAt': n.publishedAt,
-        'updatedAt': n.updatedAt,
-      },
-      'profiles/$u/notes/${n.slug}': n.visibility == NoteVis.public
-          ? {
-              'title': n.displayTitle,
-              'excerpt': n.locked ? '' : plainSnippet(n.content, 180),
-              'folder': n.folder,
-              'color': n.color,
-              'publishedAt': n.publishedAt,
-              'readMins': readMinutes(n.content),
-              'locked': n.locked,
-            }
-          : null,
-      'lockedNotes/$u/${n.slug}': n.locked && n.lockKey.isNotEmpty
-          ? {
-              n.lockKey: {'content': n.content},
-            }
-          : null,
-    };
   }
 }
 

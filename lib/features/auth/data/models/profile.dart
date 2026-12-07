@@ -1,4 +1,5 @@
-import '../../../../data/models.dart' show PageLook, asInt, asMap, asStr;
+import '../../../../core/utils/parse.dart';
+import '../../../publishing/data/models/page_look.dart';
 
 /// The signed-in writer: users/{uid}/profile.
 class Profile {
@@ -12,7 +13,7 @@ class Profile {
   final PageLook look;
 
   Profile({required this.uid, this.name = '', this.username = '', this.bio = '', this.since = 0, PageLook? look})
-      : look = look ?? PageLook();
+      : look = look ?? const PageLook();
 
   factory Profile.fromMap(String uid, Map<String, dynamic> m) => Profile(
         uid: uid,

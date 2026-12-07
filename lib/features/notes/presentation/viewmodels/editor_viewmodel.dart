@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/text.dart';
+import '../../../publishing/presentation/viewmodels/published_viewmodel.dart';
 import '../../data/models/note.dart';
 import '../../data/templates.dart';
 import 'notes_viewmodel.dart';
@@ -182,17 +183,17 @@ class EditorViewModel extends Notifier<EditorState> {
     if (_persisted) _notes.trash(_note);
   }
 
-  // ───── publishing (moves to the publishing feature in Phase 6) ─────
+  // ───── publishing (PublishedViewModel) ─────
 
   void publish(NoteVis vis, {String? password}) {
-    _note = _notes.publish(_note, vis, password: password);
+    _note = ref.read(publishedViewModelProvider.notifier).publish(_note, vis, password: password);
     _persisted = true;
     _emit();
   }
 
   void makePrivate() {
     if (!_note.isPublished) return;
-    _note = _notes.unpublish(_note);
+    _note = ref.read(publishedViewModelProvider.notifier).unpublish(_note);
     _emit();
   }
 }

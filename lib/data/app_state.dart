@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,25 +8,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/config/app_config.dart';
 import '../core/services/firebase/database_service.dart';
-import '../core/utils/text.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/auth/data/models/profile.dart';
 import '../features/auth/presentation/viewmodels/profile_viewmodel.dart';
+import '../features/publishing/data/models/page_look.dart';
 import 'app_container.dart';
-import 'models.dart';
 
 /// What is left of the old app-wide state while the refactor runs:
-/// Pro (Phase 7) and public reading, view counts and links (Phase 6).
+/// Pro (Phase 7).
 ///
 /// Realtime Database layout:
-///   users/{uid}/profile            {name, username, bio, since}
-///   users/{uid}/settings           {dark, grain, handTitles, keepOffline, gridView, largeLayout, nextColor}
-///   users/{uid}/notes/{noteId}     Note                       (NotesRepository)
-///   users/{uid}/recent             [search, …]                (SearchRepository)
-///   usernames/{username}           uid
-///   profiles/{username}            {name, bio, since, uid, notes/{slug}: summary}   (public)
-///   publicNotes/{username}/{slug}  published copy (readable one-by-one, not listable)
-///   lockedNotes/{username}/{slug}/{sha256(password)}  {content}  (password notes)
+///   users/{uid}/profile            {name, username, bio, since}       (ProfileRepository)
+///   users/{uid}/settings           {dark, grain, handTitles, …}       (SettingsRepository)
+///   users/{uid}/notes/{noteId}     Note                               (NotesRepository)
+///   users/{uid}/recent             [search, …]                        (SearchRepository)
+///   users/{uid}/pro                {active, product, checkedAt}       (here, until Phase 7)
+///   usernames/{username}           uid                                (ProfileRepository)
+///   profiles/{username}            {name, bio, since, uid, look, notes/{slug}: summary}   (public)
+///   publicNotes/{username}/{slug}  published copy                     (PublishingRepository)
+///   lockedNotes/{username}/{slug}/{sha256(password)}  {content}       (PublishingRepository)
+///   views/{username}/{slug}        read count                         (PublishingRepository)
 class AppState extends ChangeNotifier {
   AppState._();
   static final AppState I = AppState._();
@@ -36,8 +36,8 @@ class AppState extends ChangeNotifier {
   DatabaseReference get _root => _db.root;
 
   /// Sign-in and profile now live in Riverpod (authStateProvider,
-  /// profileViewModelProvider); read through the bridge until publishing
-  /// and Pro move over (Phases 6–7).
+  /// profileViewModelProvider); read through the bridge until Pro moves
+  /// over (Phase 7).
   User? get user => appContainer.read(authStateProvider).value;
 
   /// null while signed out, while loading, or before a @username is picked.
@@ -67,7 +67,6 @@ class AppState extends ChangeNotifier {
   StreamSubscription<bool>? _connSub;
 
   String get uid => user?.uid ?? '';
-  String get username => profile?.username ?? '';
 
   // ─────────────────────────── lifecycle ───────────────────────────
 
@@ -86,7 +85,7 @@ class AppState extends ChangeNotifier {
     _authSub = appContainer.listen<AsyncValue<User?>>(authStateProvider, (_, next) {
       if (next.hasValue) _onUser(next.value);
     }, fireImmediately: true);
-    // Old screens still read the profile through AppState.
+    // AppState listeners (ads, Pro screen) still hear about profile changes.
     _profileSub = appContainer.listen<AsyncValue<Profile?>>(profileViewModelProvider, (_, _) => notifyListeners());
   }
 
@@ -101,7 +100,7 @@ class AppState extends ChangeNotifier {
     // Pro ended: public pages go back to the free look.
     final p = profile;
     if (!active && p != null && !p.look.isDefault) {
-      appContainer.read(profileViewModelProvider.notifier).updateLook(PageLook());
+      appContainer.read(profileViewModelProvider.notifier).updateLook(const PageLook());
     }
   }
 
@@ -120,32 +119,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ─────────────────────────── views (Pro) ───────────────────────────
-
-  /// Live view counts for your public notes: slug → views.
-  Stream<Map<String, int>> viewCounts() {
-    final u = username;
-    if (u.isEmpty) return const Stream.empty();
-    return _root.child('views/$u').onValue.map((e) {
-      final m = asMap(e.snapshot.value);
-      return m.map((k, v) => MapEntry(k, asInt(v)));
-    });
-  }
-
-  /// Counts one read of a public note — once per phone/browser, never the author's own.
-  Future<void> recordView(String author, String slug) async {
-    if (author == username) return;
-    try {
-      final p = _prefs ?? await SharedPreferences.getInstance();
-      final key = 'ng.viewed.$author/$slug';
-      if (p.getBool(key) ?? false) return;
-      await _root.child('views/$author/$slug').set(ServerValue.increment(1));
-      await p.setBool(key, true);
-    } catch (e) {
-      debugPrint('NotesGo: view not counted: $e');
-    }
-  }
-
   void _onUser(User? u) {
     notifyListeners();
     if (u == null) return;
@@ -161,54 +134,4 @@ class AppState extends ChangeNotifier {
   }
 
   void _track(Future<void> f) => _db.track(f);
-
-  // ─────────────────────────── public reading ───────────────────────────
-
-  Future<PublicNote?> fetchPublicNote(String username, String slug) async {
-    final s = await _root.child('publicNotes/$username/$slug').get();
-    if (!s.exists) return null;
-    return PublicNote.fromMap(username, slug, asMap(s.value));
-  }
-
-  /// Returns the content when the password is right, otherwise null.
-  Future<String?> unlockNote(String username, String slug, String password) async {
-    final key = lockKeyFor(slug, password);
-    final s = await _root.child('lockedNotes/$username/$slug/$key').get();
-    if (!s.exists) return null;
-    return asStr(asMap(s.value)['content']);
-  }
-
-  Future<PublicProfile?> fetchProfile(String username) async {
-    final s = await _root.child('profiles/$username').get();
-    if (!s.exists) return null;
-    final m = asMap(s.value);
-    final list = asMap(m['notes'])
-        .entries
-        .map((e) => NoteSummary.fromMap(e.key, asMap(e.value)))
-        .toList()
-      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-    return PublicProfile(
-      username: username,
-      name: asStr(m['name']),
-      bio: asStr(m['bio']),
-      since: asInt(m['since']),
-      notes: list,
-      look: PageLook.fromMap(asMap(m['look'])),
-    );
-  }
-
-  // ─────────────────────────── links ───────────────────────────
-
-  static String get publicHost {
-    if (kPublicDomain.isNotEmpty) return kPublicDomain;
-    try {
-      return '${Firebase.app().options.projectId}.web.app';
-    } catch (_) {
-      return 'notesgo.web.app';
-    }
-  }
-
-  static String profileLink(String username) => '$publicHost/@$username';
-  static String noteLink(String username, String slug) => '$publicHost/@$username/$slug';
-  static String https(String link) => 'https://$link';
 }

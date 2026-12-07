@@ -12,11 +12,11 @@ import 'core/services/ads/ads_service.dart';
 import 'core/services/firebase/database_service.dart';
 import 'core/services/storage/preferences.dart';
 import 'data/app_container.dart';
-import 'data/app_state.dart';
 import 'features/notes/data/reminders_controller.dart';
 import 'features/notes/presentation/views/editor_view.dart';
+import 'features/pro/data/ads_controller.dart';
+import 'features/pro/presentation/viewmodels/pro_viewmodel.dart';
 import 'firebase_options.dart';
-import 'services/pro_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,15 +34,17 @@ Future<void> main() async {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     // Notes are written to the phone first and synced when online.
     DatabaseService.I.enablePersistence();
-    await AppState.I.init();
     // Reminders ring as local notifications on this phone. Listened (not
     // just read) so the controller and its note listeners stay active.
     final reminders = appContainer.listen(remindersControllerProvider, (_, _) {}).read();
     reminders.openNote = (id) => rootNavigatorKey.currentState?.push(instantRoute<void>(EditorView(noteId: id)));
     await reminders.init();
     // NotesGo Pro (Google Play) and banner ads — neither blocks the start.
-    unawaited(ProService.I.init());
+    // Listened so the store listener and the ads/Pro link stay active.
+    appContainer.listen(proViewModelProvider, (_, _) {});
+    unawaited(appContainer.read(proViewModelProvider.notifier).init());
     AdsService.I.init();
+    appContainer.listen(adsControllerProvider, (_, _) {});
   } catch (e) {
     setupError = '$e';
   }

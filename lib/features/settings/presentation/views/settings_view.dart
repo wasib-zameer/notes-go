@@ -11,14 +11,13 @@ import '../../../../core/widgets/common.dart';
 import '../../../../core/widgets/icons.dart';
 import '../../../../core/widgets/wobbly.dart';
 import '../../../../core/services/firebase/sync_status_provider.dart';
-import '../../../../data/app_state.dart' show AppState;
-import '../../../../screens/pro_screen.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../../../notes/data/reminders_controller.dart';
 import '../../../notes/presentation/viewmodels/notes_viewmodel.dart';
 import '../../../notes/presentation/views/trash_view.dart';
 import '../../../notes/presentation/widgets/reminder_labels.dart';
+import '../../../pro/presentation/views/pro_view.dart';
 import '../../../pro/pro_provider.dart';
 import '../../../publishing/data/public_links.dart';
 import '../../../publishing/presentation/views/author_view.dart';
@@ -257,16 +256,15 @@ class SettingsView extends ConsumerWidget {
                       ),
                     ),
                     if (kDebugMode)
-                      // Debug Pro still lives in AppState (Phase 7).
-                      ListenableBuilder(
-                        listenable: AppState.I,
-                        builder: (context, _) => _Row(
+                      Consumer(builder: (context, ref, _) {
+                        final on = ref.watch(entitlementProvider.select((e) => e.debug));
+                        return _Row(
                           title: 'Debug: pretend Pro',
                           sub: 'Only in debug builds — to test Pro features',
-                          trailing: NgSwitch(value: AppState.I.proDebug),
-                          onTap: () => AppState.I.setProDebug(!AppState.I.proDebug),
-                        ),
-                      ),
+                          trailing: NgSwitch(value: on),
+                          onTap: () => ref.read(entitlementProvider.notifier).setDebug(!on),
+                        );
+                      }),
                     _Row(title: 'Log out', onTap: () => ref.read(profileViewModelProvider.notifier).signOut()),
                     _Row(
                       title: 'Delete account',
@@ -565,7 +563,7 @@ class _ProCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pro = ref.watch(proProvider);
-    void open() => Navigator.of(context).push(instantRoute<void>(const ProScreen()));
+    void open() => Navigator.of(context).push(instantRoute<void>(const ProView()));
     if (pro) {
       return WobBox(
         variant: Wob.a,

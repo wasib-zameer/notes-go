@@ -4,7 +4,6 @@ import 'dart:ui' show Size;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/app_state.dart';
 import '../../../app/shell/shell_view.dart' show kTabBarHeight;
 import '../../theme/app_theme.dart';
 import 'ads_stub.dart' if (dart.library.io) 'ads_mobile.dart';
@@ -33,26 +32,39 @@ class AdsService {
   Timer? _retry;
   DateTime? _retryAt;
 
-  bool get hasAd => _size != null && !AppState.I.pro;
+  // Fed by AdsController (features/pro) from proProvider and the sign-in.
+  bool _started = false;
+  bool _pro = false;
+  bool _signedIn = false;
+  bool _hasProfile = false;
+
+  bool get hasAd => _size != null && !_pro;
 
   void init() {
     if (!_src.supported) return;
-    AppState.I.addListener(_onState);
+    _started = true;
     wantBanner.addListener(_update);
     _onState();
   }
 
+  /// Pro on/off, signed in, and @username picked — re-checks the banner.
+  void setAudience({required bool pro, required bool signedIn, required bool hasProfile}) {
+    _pro = pro;
+    _signedIn = signedIn;
+    _hasProfile = hasProfile;
+    if (_started) _onState();
+  }
+
   void _onState() {
-    final s = AppState.I;
-    if (s.pro) {
+    if (_pro) {
       if (_size != null) {
         _src.dispose();
         _size = null;
       }
     } else if (_size == null &&
         !_loading &&
-        s.user != null &&
-        s.profile != null &&
+        _signedIn &&
+        _hasProfile &&
         (_retryAt == null || DateTime.now().isAfter(_retryAt!))) {
       _load();
     }
@@ -70,7 +82,7 @@ class AdsService {
       _size = null;
     }
     _loading = false;
-    if (_size == null && !AppState.I.pro) {
+    if (_size == null && !_pro) {
       // No ad right now — try again later.
       _retryAt = DateTime.now().add(const Duration(minutes: 2));
       _retry?.cancel();
@@ -80,7 +92,7 @@ class AdsService {
   }
 
   void _update() {
-    final show = hasAd && wantBanner.value && AppState.I.user != null;
+    final show = hasAd && wantBanner.value && _signedIn;
     visibleHeight.value = show ? _size!.height : 0;
   }
 

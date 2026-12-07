@@ -1,4 +1,3 @@
-import 'dart:ui' show Size;
 
 import 'package:flutter/widgets.dart';
 

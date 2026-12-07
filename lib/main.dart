@@ -11,7 +11,6 @@ import 'app/shell/shell_view.dart';
 import 'core/services/ads/ads_service.dart';
 import 'core/services/firebase/database_service.dart';
 import 'core/services/storage/preferences.dart';
-import 'data/app_container.dart';
 import 'features/notes/data/reminders_controller.dart';
 import 'features/notes/presentation/views/editor_view.dart';
 import 'features/pro/data/ads_controller.dart';
@@ -26,7 +25,7 @@ Future<void> main() async {
   try {
     prefs = await SharedPreferences.getInstance();
   } catch (_) {}
-  appContainer = ProviderContainer(
+  final container = ProviderContainer(
     overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
   );
   String? setupError;
@@ -36,20 +35,20 @@ Future<void> main() async {
     DatabaseService.I.enablePersistence();
     // Reminders ring as local notifications on this phone. Listened (not
     // just read) so the controller and its note listeners stay active.
-    final reminders = appContainer.listen(remindersControllerProvider, (_, _) {}).read();
+    final reminders = container.listen(remindersControllerProvider, (_, _) {}).read();
     reminders.openNote = (id) => rootNavigatorKey.currentState?.push(instantRoute<void>(EditorView(noteId: id)));
     await reminders.init();
     // NotesGo Pro (Google Play) and banner ads — neither blocks the start.
     // Listened so the store listener and the ads/Pro link stay active.
-    appContainer.listen(proViewModelProvider, (_, _) {});
-    unawaited(appContainer.read(proViewModelProvider.notifier).init());
+    container.listen(proViewModelProvider, (_, _) {});
+    unawaited(container.read(proViewModelProvider.notifier).init());
     AdsService.I.init();
-    appContainer.listen(adsControllerProvider, (_, _) {});
+    container.listen(adsControllerProvider, (_, _) {});
   } catch (e) {
     setupError = '$e';
   }
   runApp(UncontrolledProviderScope(
-    container: appContainer,
+    container: container,
     child: NotesGoApp(setupError: setupError),
   ));
 }

@@ -12,7 +12,7 @@ import '../../features/search/presentation/views/search_view.dart';
 import '../../features/settings/presentation/views/settings_view.dart';
 
 /// Pushes a page instantly ("state changes are instant — no animation").
-Route<T> instantRoute<T>(Widget page) => PageRouteBuilder<T>(
+Route<R> instantRoute<R>(Widget page) => PageRouteBuilder<R>(
       transitionDuration: Duration.zero,
       reverseTransitionDuration: Duration.zero,
       pageBuilder: (context, a1, a2) => page,

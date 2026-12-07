@@ -18,7 +18,7 @@ class NgTheme extends InheritedWidget {
   /// Note card style: scrapbook | tidy | bold.
   final String cardStyle;
 
-  NgTheme({
+  const NgTheme({
     super.key,
     required this.c,
     required this.dark,

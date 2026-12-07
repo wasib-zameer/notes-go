@@ -59,7 +59,7 @@ The web build of this same app shows the reader page — no login needed.
 flutter build web --release
 firebase deploy --only hosting
 ```
-Using your own domain later? Connect it in Firebase Hosting and set `kPublicDomain` in `lib/config.dart`.
+Using your own domain later? Connect it in Firebase Hosting and set `kPublicDomain` in `lib/core/config/app_config.dart`.
 
 ---
 
@@ -83,14 +83,19 @@ Trash keeps notes for 30 days, then they're removed automatically.
 ## Project layout
 ```
 lib/
-  main.dart               app start, theme, web links (/@user/slug)
-  config.dart             public domain override
-  data/                   models + AppState (all Firebase reads/writes)
-  theme/ng_theme.dart     colours (light + dark desk), fonts
-  widgets/                wobbly borders, paper grain, sketch icons, buttons, sheets, cards
-  screens/                auth, home + library drawer, editor, search, published,
-                          public note reader, author page, settings, trash
-  util/                   markdown editor/reader, export (.md/.txt/.pdf/.zip), text helpers
+  main.dart               app start: Firebase, ProviderScope, reminders, Pro, ads
+  app/                    MaterialApp, auth gate, bottom-tab shell
+  core/
+    config/               app_config.dart — domain, version, ad + product ids, legal URLs
+    theme/                colours (light + dark desk), fonts, theme provider
+    services/             Firebase auth + database, billing, ads, notifications, storage
+    utils/                markdown, export (.md/.txt/.pdf/.zip), text helpers
+    widgets/              wobbly borders, paper grain, sketch icons, buttons, sheets
+  features/               one folder per feature (MVVM + Riverpod):
+                          auth, onboarding, notes, search, publishing, settings, pro
+    <feature>/data/                     models + repository (Firebase reads/writes)
+    <feature>/presentation/viewmodels/  UI state + actions
+    <feature>/presentation/views/       screens
 database.rules.json       security rules
 firebase.json             rules + hosting config
 ```
@@ -109,8 +114,8 @@ templates, checklists, public page look (colour + title font), view counts, pass
 hiding "written in NotesGo", and no ads.
 Free users see an adaptive AdMob banner on the Notes screen, under the New note button.
 
-- Product ids live in `lib/config.dart` (`notesgo_pro_monthly`, `notesgo_pro_yearly`, `notesgo_pro_lifetime`).
-- Ad ids: `lib/config.dart` (banner unit) + `AndroidManifest.xml` / `ios/Runner/Info.plist` (App ID).
+- Product ids live in `lib/core/config/app_config.dart` (`notesgo_pro_monthly`, `notesgo_pro_yearly`, `notesgo_pro_lifetime`).
+- Ad ids: `lib/core/config/app_config.dart` (banner unit) + `AndroidManifest.xml` / `ios/Runner/Info.plist` (App ID).
   They are Google's test ids until you replace them.
 - Debug builds have Settings → Account → "Debug: pretend Pro" to try the Pro features.
 - New database rules for view counts: run `firebase deploy --only database` again.

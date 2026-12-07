@@ -1,13 +1,13 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 
-/// Public links look like  <host>/@username/note-slug
+/// Public links look like  `<host>/@username/note-slug`
 ///
 /// Leave empty to use your Firebase Hosting address automatically
-/// (https://<project-id>.web.app). If you connect your own domain in
+/// (`https://<project-id>.web.app`). If you connect your own domain in
 /// Firebase Hosting later, put it here without "https://", e.g. 'notesgo.com'.
 const String kPublicDomain = 'notesgo.web.app';
 
-const String kAppVersion = '1.0.4';
+const String kAppVersion = '1.0.5';
 
 /// Whole-app size on phones (1.0 = the design's full size).
 const double kCompactScale = 0.86;

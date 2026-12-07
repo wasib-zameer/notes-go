@@ -385,7 +385,7 @@ class NgField extends StatelessWidget {
       children: [
         Row(children: [
           Text(label, style: T.sans(size: 13, weight: FontWeight.w700, color: c.ink)),
-          if (labelExtra != null) labelExtra!,
+          ?labelExtra,
         ]),
         const SizedBox(height: 5),
         WobBox(
@@ -397,7 +397,7 @@ class NgField extends StatelessWidget {
           child: Row(
             crossAxisAlignment: multi ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
-              if (prefix != null) prefix!,
+              ?prefix,
               Expanded(
                 child: TextField(
                   controller: controller,
@@ -418,7 +418,7 @@ class NgField extends StatelessWidget {
                   ),
                 ),
               ),
-              if (suffix != null) suffix!,
+              ?suffix,
             ],
           ),
         ),
@@ -550,10 +550,10 @@ void showToast(
 // ───────────────────────────── Sheets & dialogs ─────────────────────────────
 
 /// Bottom sheet on grained paper with a 2px ink top edge. No animation.
-Future<T?> showPaperSheet<T>(BuildContext context, {required WidgetBuilder builder, String label = 'Close'}) {
+Future<R?> showPaperSheet<R>(BuildContext context, {required WidgetBuilder builder, String label = 'Close'}) {
   final c = NgTheme.colors(context);
   final theme = NgTheme.of(context);
-  return showGeneralDialog<T>(
+  return showGeneralDialog<R>(
     context: context,
     barrierDismissible: true,
     barrierLabel: label,

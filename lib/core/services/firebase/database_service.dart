@@ -4,6 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The Realtime Database: offline persistence, keepSynced, references and
 /// multi-path updates. Each feature repository owns its paths.
+///
+/// Layout:
+///   users/{uid}/profile            {name, username, bio, since}       (ProfileRepository)
+///   users/{uid}/settings           {dark, grain, handTitles, …}       (SettingsRepository)
+///   users/{uid}/notes/{noteId}     Note                               (NotesRepository)
+///   users/{uid}/recent             [search, …]                        (SearchRepository)
+///   users/{uid}/pro                {active, product, checkedAt}       (EntitlementRepository)
+///   usernames/{username}           uid                                (ProfileRepository)
+///   profiles/{username}            {name, bio, since, uid, look, notes/{slug}: summary}   (public)
+///   publicNotes/{username}/{slug}  published copy                     (PublishingRepository)
+///   lockedNotes/{username}/{slug}/{sha256(password)}  {content}       (PublishingRepository)
+///   views/{username}/{slug}        read count                         (PublishingRepository)
 class DatabaseService {
   DatabaseService._();
   static final DatabaseService I = DatabaseService._();

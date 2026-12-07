@@ -266,7 +266,7 @@ class _Section extends StatelessWidget {
             if (sub != null) Text(sub!, style: T.sans(size: 13, color: c.pencil)),
           ]),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ]),
     );
   }

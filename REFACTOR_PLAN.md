@@ -293,6 +293,6 @@ Providers live in the same file as the class they provide.
 | 4 Auth + onboarding | ✅ | `6a462ee` |
 | 5 Notes | ✅ | `6e82ce7` · `9731c77` |
 | 6 Publishing | ✅ | `5b49108` |
-| 7 Pro + ads | ⬜ | |
+| 7 Pro + ads | ✅ | `cf5a28f` |
 | 8 Remove AppState | ⬜ | |
 | 9 Optional | ⬜ | |

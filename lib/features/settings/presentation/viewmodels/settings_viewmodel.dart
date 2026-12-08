@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -22,12 +21,24 @@ class SettingsViewModel extends Notifier<AppSettings> {
   @override
   AppSettings build() {
     _repo = ref.watch(settingsRepositoryProvider);
-    ref.listen<AsyncValue<User?>>(authStateProvider, (_, next) => _onUser(next.value?.uid));
-    ref.onDispose(() => _sub?.cancel());
-    return _repo.loadCached();
+    _uid = null;
+    ref.onDispose(() {
+      _sub?.cancel();
+      _sub = null;
+    });
+    final cached = _repo.loadCached();
+    ref.listen<String?>(authStateProvider.select((a) => a.value?.uid), (_, uid) => _onUser(uid, state));
+    // Usually someone is already signed in by the first frame (the auth
+    // state arrives before it), and the listener above only hears later
+    // changes — so follow that account right away.
+    final uid = ref.read(authStateProvider).value?.uid;
+    if (uid != null) _onUser(uid, cached);
+    return cached;
   }
 
-  void _onUser(String? uid) {
+  /// Follows users/{uid}/settings (nothing while signed out). [current] is
+  /// the look in use right now.
+  void _onUser(String? uid, AppSettings current) {
     if (uid == _uid) return;
     _sub?.cancel();
     _sub = null;
@@ -38,7 +49,7 @@ class SettingsViewModel extends Notifier<AppSettings> {
       _repo.cache(s);
       _repo.keepNotesOffline(uid, s.keepOffline);
     });
-    _repo.keepNotesOffline(uid, state.keepOffline);
+    _repo.keepNotesOffline(uid, current.keepOffline);
   }
 
   /// Applies [change], caches it on the phone and saves it for the account.

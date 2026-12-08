@@ -106,7 +106,7 @@ class EditorViewModel extends Notifier<EditorState> {
     _debounce?.cancel();
     _dirty = false;
     if (_missing || (!_persisted && _note.isEmpty)) {
-      _emit();
+      if (ref.mounted) _emit();
       return;
     }
     _note = _notes.save(_note, touch: touch, isNew: !_persisted);

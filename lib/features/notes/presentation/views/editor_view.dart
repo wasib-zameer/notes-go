@@ -12,6 +12,7 @@ import '../../../../core/utils/text.dart';
 import '../../../../core/widgets/common.dart';
 import '../../../../core/widgets/grain.dart';
 import '../../../../core/widgets/icons.dart';
+import '../../../../core/widgets/tick_box.dart';
 import '../../../../core/widgets/wobbly.dart';
 import '../../../auth/presentation/viewmodels/profile_viewmodel.dart';
 import '../../../pro/presentation/widgets/pro_gate.dart';
@@ -57,10 +58,17 @@ class _EditorViewState extends ConsumerState<EditorView> {
     if (widget.draft != null && n.title.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => titleFocus.requestFocus());
     }
+    // The ruled lines follow the body font's baseline; re-measure once it loads.
+    PaintingBinding.instance.systemFonts.addListener(_fontsChanged);
+  }
+
+  void _fontsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_fontsChanged);
     // Unsaved typing is saved by the view-model when it is disposed.
     title.dispose();
     body.dispose();
@@ -359,7 +367,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
 
   /// Paper colours (8 free + 8 Pro) and paper pattern.
   Widget _paperPicker() {
-    final pro = ref.watch(proProvider);
+    final pro = ref.read(proProvider); // watched in build()
     final current = note.paper;
     if (Ng.isProPaper(current)) _morePapers = true;
 
@@ -447,7 +455,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
 
   /// New, empty notes can start from a template (Pro).
   Widget _templateRow() {
-    final pro = ref.watch(proProvider);
+    final pro = ref.read(proProvider); // watched in build()
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Text('Start from a template', style: T.sans(size: 12, weight: FontWeight.w700, color: Ng.pencil)),
@@ -742,6 +750,8 @@ class _EditorViewState extends ConsumerState<EditorView> {
   Widget build(BuildContext context) {
     final c = NgTheme.colors(context);
     final st = ref.watch(_provider);
+    // Paper and template pickers (built during layout) read Pro; watch it here.
+    ref.watch(proProvider);
     if (st.missing) {
       return Scaffold(
         body: Desk(
@@ -953,8 +963,25 @@ class _EditorViewState extends ConsumerState<EditorView> {
     );
   }
 
+  /// Top padding of the paper; body rows start here + n × 28.
+  static const _paperTop = 18.0;
+
+  /// Where a ruled line runs: just under the first body row's baseline, so
+  /// the words sit on the lines like handwriting in a paper notebook.
+  double _ruleY() {
+    final tp = TextPainter(
+      text: TextSpan(text: 'Hg', style: body.style),
+      strutStyle: body.strut,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final baseline = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    tp.dispose();
+    return (_paperTop + baseline + 2).floorToDouble() + .5; // crisp 1px line
+  }
+
   Widget _paper(NgPalette c) {
     final font = NgTheme.of(context).titleFont;
+    final ruleY = _ruleY();
     return LayoutBuilder(builder: (context, box) {
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
@@ -968,100 +995,104 @@ class _EditorViewState extends ConsumerState<EditorView> {
             child: ClipPath(
               clipper: const ShapeBorderClipper(shape: WobblyBorder()),
               child: CustomPaint(
-                painter: PaperPainter(pattern: note.pattern),
+                painter: PaperPainter(pattern: note.pattern, lineY: ruleY),
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onTap: () => bodyFocus.requestFocus(),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(44, 18, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(44, _paperTop, 16, 24),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      TextField(
-                        controller: title,
-                        focusNode: titleFocus,
-                        maxLines: null,
-                        textInputAction: TextInputAction.next,
-                        textCapitalization: TextCapitalization.sentences,
-                        onSubmitted: (_) => bodyFocus.requestFocus(),
-                        cursorColor: Ng.rust,
-                        style: T.hand(context, size: 30, color: Ng.ink),
-                        // Line spacing from the strut keeps the highlight tight to the words.
-                        strutStyle: StrutStyle(
-                            fontSize: font == 'hand' ? 30 : 25, height: font == 'hand' ? 36 / 30 : 36 / 25, forceStrutHeight: true),
-                        decoration: InputDecoration.collapsed(
-                          hintText: 'Title',
-                          hintStyle: T.hand(context, size: 30)
-                              .copyWith(color: const Color(0x804A4A4A)),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(spacing: 6, runSpacing: 6, children: [
-                        WobBox(
-                          height: 28,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          color: const Color(0x99FFFFFF),
-                          borderColor: Ng.ink,
-                          onTap: _pickFolder,
-                          semanticLabel: 'Folder: ${note.folder.isEmpty ? 'none' : note.folder}. Tap to change',
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            NgIcon(NgIcons.folder, size: 14, color: Ng.ink),
-                            const SizedBox(width: 5),
-                            Text(note.folder.isEmpty ? 'No folder' : note.folder,
-                                style: T.sans(size: 12, weight: FontWeight.w500, color: Ng.ink)),
-                          ]),
-                        ),
-                        _reminderChip(),
-                        if (note.checklist.$2 > 0) _progressChip(),
-                        for (final t in note.tags)
-                          WobBox(
-                            variant: Wob.b,
-                            height: 28,
-                            padding: const EdgeInsets.symmetric(horizontal: 9),
-                            borderColor: Ng.tagBorder,
-                            dashed: true,
-                            onTap: () => _removeTag(t),
-                            semanticLabel: 'Remove tag $t',
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              Text('#$t', style: T.sans(size: 12, color: Ng.ink)),
-                              const SizedBox(width: 4),
-                              Text('×', style: T.sans(size: 14, color: Ng.ink)),
-                            ]),
+                      // Whole rows, so the body below always starts on a ruled line.
+                      SnapToRows(
+                        step: MarkdownEditingController.rowHeight,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          TextField(
+                            controller: title,
+                            focusNode: titleFocus,
+                            maxLines: null,
+                            textInputAction: TextInputAction.next,
+                            textCapitalization: TextCapitalization.sentences,
+                            onSubmitted: (_) => bodyFocus.requestFocus(),
+                            cursorColor: Ng.rust,
+                            style: T.hand(context, size: 30, color: Ng.ink),
+                            // Line spacing from the strut keeps the highlight tight to the words.
+                            strutStyle: StrutStyle(
+                                fontSize: font == 'hand' ? 30 : 25, height: font == 'hand' ? 36 / 30 : 36 / 25, forceStrutHeight: true),
+                            decoration: InputDecoration.collapsed(
+                              hintText: 'Title',
+                              hintStyle: T.hand(context, size: 30)
+                                  .copyWith(color: const Color(0x804A4A4A)),
+                            ),
                           ),
-                        WobBox(
-                          height: 28,
-                          padding: const EdgeInsets.symmetric(horizontal: 9),
-                          borderColor: Ng.rust,
-                          dashed: true,
-                          onTap: _addTag,
-                          semanticLabel: 'Add tag',
-                          alignment: Alignment.center,
-                          child: Text('+ tag', style: T.sans(size: 12, weight: FontWeight.w500, color: Ng.rust)),
-                        ),
-                      ]),
-                      if (_s.isBlankDraft) ...[
-                        const SizedBox(height: 12),
-                        _templateRow(),
-                      ],
-                      const SizedBox(height: 10),
-                      _paperPicker(),
-                      const SizedBox(height: 8),
+                          const SizedBox(height: 6),
+                          Wrap(spacing: 6, runSpacing: 6, children: [
+                            WobBox(
+                              height: 28,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              color: const Color(0x99FFFFFF),
+                              borderColor: Ng.ink,
+                              onTap: _pickFolder,
+                              semanticLabel: 'Folder: ${note.folder.isEmpty ? 'none' : note.folder}. Tap to change',
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                NgIcon(NgIcons.folder, size: 14, color: Ng.ink),
+                                const SizedBox(width: 5),
+                                Text(note.folder.isEmpty ? 'No folder' : note.folder,
+                                    style: T.sans(size: 12, weight: FontWeight.w500, color: Ng.ink)),
+                              ]),
+                            ),
+                            _reminderChip(),
+                            if (note.checklist.$2 > 0) _progressChip(),
+                            for (final t in note.tags)
+                              WobBox(
+                                variant: Wob.b,
+                                height: 28,
+                                padding: const EdgeInsets.symmetric(horizontal: 9),
+                                borderColor: Ng.tagBorder,
+                                dashed: true,
+                                onTap: () => _removeTag(t),
+                                semanticLabel: 'Remove tag $t',
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  Text('#$t', style: T.sans(size: 12, color: Ng.ink)),
+                                  const SizedBox(width: 4),
+                                  Text('×', style: T.sans(size: 14, color: Ng.ink)),
+                                ]),
+                              ),
+                            WobBox(
+                              height: 28,
+                              padding: const EdgeInsets.symmetric(horizontal: 9),
+                              borderColor: Ng.rust,
+                              dashed: true,
+                              onTap: _addTag,
+                              semanticLabel: 'Add tag',
+                              alignment: Alignment.center,
+                              child: Text('+ tag', style: T.sans(size: 12, weight: FontWeight.w500, color: Ng.rust)),
+                            ),
+                          ]),
+                          if (_s.isBlankDraft) ...[
+                            const SizedBox(height: 12),
+                            _templateRow(),
+                          ],
+                          const SizedBox(height: 10),
+                          _paperPicker(),
+                          const SizedBox(height: 8),
+                        ]),
+                      ),
                       TextField(
                         controller: body,
                         focusNode: bodyFocus,
-                        onTap: () {
-                          if (body.rich) body.toggleCheckAtCaret();
-                        },
+                        // Lists continue on Enter; Backspace skips hidden markdown characters.
+                        inputFormatters: [body.listFormatter],
                         maxLines: null,
                         minLines: 8,
                         keyboardType: TextInputType.multiline,
                         textCapitalization: TextCapitalization.sentences,
                         cursorColor: Ng.rust,
-                        style: body.rich ? body.bodyStyle : body.monoStyle,
-                        strutStyle: body.rich
-                            ? const StrutStyle(fontSize: 15, height: 28 / 15, forceStrutHeight: true)
-                            : const StrutStyle(fontSize: 13, height: 28 / 13, forceStrutHeight: true),
+                        style: body.style,
+                        strutStyle: body.strut,
                         decoration: InputDecoration.collapsed(
                           hintText: 'Start writing… (links, lists, code — all welcome)',
-                          hintStyle: T.sans(size: 15, color: const Color(0x804A4A4A)),
+                          // Same 28pt rows as the text (the strut does not reach the hint).
+                          hintStyle: T.sans(size: 15, color: const Color(0x804A4A4A), height: 28 / 15),
                         ),
                       ),
                     ]),
@@ -1109,17 +1140,20 @@ class _EditorViewState extends ConsumerState<EditorView> {
               semanticLabel: tools[i].$3,
               selected: tools[i].$4,
               alignment: Alignment.center,
-              child: Text(
-                tools[i].$2,
-                style: tools[i].$1 == 'h'
-                    ? T.handAlways(size: 18, color: tools[i].$4 ? Ng.note : c.ink)
-                    : T.sans(
-                        size: 16,
-                        weight: FontWeight.w700,
-                        color: tools[i].$4 ? Ng.note : c.ink,
-                        style: tools[i].$1 == 'i' ? FontStyle.italic : FontStyle.normal,
-                      ),
-              ),
+              child: tools[i].$1 == 'check'
+                  // Drawn, not the ☑ glyph (some phones show that as a blue emoji).
+                  ? TickBox(done: true, size: 18, color: c.ink, solid: false, fill: Colors.transparent)
+                  : Text(
+                      tools[i].$2,
+                      style: tools[i].$1 == 'h'
+                          ? T.handAlways(size: 18, color: tools[i].$4 ? Ng.note : c.ink)
+                          : T.sans(
+                              size: 16,
+                              weight: FontWeight.w700,
+                              color: tools[i].$4 ? Ng.note : c.ink,
+                              style: tools[i].$1 == 'i' ? FontStyle.italic : FontStyle.normal,
+                            ),
+                    ),
             ),
           ],
         ]),

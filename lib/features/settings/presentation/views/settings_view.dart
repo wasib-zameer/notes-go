@@ -473,6 +473,8 @@ class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with Widge
 
   Future<void> _pickTime(bool morningSlot) async {
     final s = ref.read(settingsViewModelProvider);
+    // Read before the picker: this screen may be gone when it closes.
+    final vm = ref.read(settingsViewModelProvider.notifier);
     final initial = morningSlot ? morningTime(s) : eveningTime(s);
     final t = await showTimePicker(
       context: context,
@@ -480,7 +482,6 @@ class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with Widge
       helpText: morningSlot ? '“Tomorrow” reminders at' : '“Later today” reminders at',
     );
     if (t == null) return;
-    final vm = ref.read(settingsViewModelProvider.notifier);
     if (morningSlot) {
       vm.setMorningMin(t.hour * 60 + t.minute);
     } else {
@@ -510,7 +511,7 @@ class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with Widge
               ? null
               : () async {
                   await ref.read(remindersControllerProvider).askPermission();
-                  _refresh();
+                  if (mounted) _refresh();
                 },
         )
       else
@@ -529,7 +530,7 @@ class _ReminderSettingsState extends ConsumerState<_ReminderSettings> with Widge
               ? null
               : () async {
                   await ref.read(remindersControllerProvider).askExactTimes();
-                  _refresh();
+                  if (mounted) _refresh();
                 },
         ),
       _Row(

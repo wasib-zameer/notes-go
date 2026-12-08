@@ -18,9 +18,13 @@ class EntitlementNotifier extends Notifier<Entitlement> {
     final repo = ref.watch(entitlementRepositoryProvider);
     final cached = repo.loadCached();
     // On sign-in (and at start when already signed in), put this phone's
-    // store Pro on the account.
+    // store Pro on the account. At start it runs just after build: the
+    // write counts as a pending sync, and a provider must not change other
+    // providers while it is being built.
     final uid = _uid;
-    if (uid != null && cached.store) repo.saveToAccount(uid, active: true, product: cached.product);
+    if (uid != null && cached.store) {
+      Future.microtask(() => repo.saveToAccount(uid, active: true, product: cached.product));
+    }
     ref.listen<String?>(authStateProvider.select((a) => a.value?.uid), (_, uid) {
       if (uid != null && state.store) _repo.saveToAccount(uid, active: true, product: state.product);
     });

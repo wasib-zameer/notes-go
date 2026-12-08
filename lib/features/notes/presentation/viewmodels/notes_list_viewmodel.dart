@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/services/firebase/sync_status_provider.dart';
 import '../../data/models/note.dart';
 import 'notes_viewmodel.dart';
 
@@ -68,6 +69,9 @@ class NotesListViewModel extends Notifier<NotesListState> {
   @override
   NotesListState build() {
     final notes = ref.watch(notesViewModelProvider);
+    // Reminder order and "already rang" depend on the clock: re-check on
+    // every sync tick too (saving, connection changes), as before.
+    ref.watch(syncStatusProvider);
     final all = notes.active;
     return NotesListState(
       filter: _filter,

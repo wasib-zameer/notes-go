@@ -78,7 +78,9 @@ class SetupProfileViewModel extends Notifier<SetupProfileState> {
     _check = Timer(const Duration(milliseconds: 450), () async {
       final r = await ref.read(profileRepositoryProvider).isUsernameFree(_uid, v);
       if (!ref.mounted || state.handle != v) return;
-      state = SetupProfileState(name: state.name, username: state.username, free: r, busy: state.busy);
+      // Only the check's answer changes; a "Create" error stays on screen.
+      state = SetupProfileState(
+          name: state.name, username: state.username, free: r, busy: state.busy, error: state.error);
     });
   }
 

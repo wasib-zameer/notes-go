@@ -110,11 +110,18 @@ class PublicNoteViewModel extends Notifier<PublicNoteState> {
 
   Future<void> _load() async {
     if (args.ownerNote == null) {
+      // Read before the await: a reader who goes back before the note
+      // arrives is still counted, as before.
+      final repo = _repo;
+      final me = _me?.username ?? '';
       try {
-        final n = await _repo.fetchNote(args.username, args.slug);
+        final n = await repo.fetchNote(args.username, args.slug);
+        if (n != null && !n.locked && !_counted) {
+          _counted = true;
+          repo.recordView(args.username, args.slug, me: me);
+        }
         if (!ref.mounted) return;
         state = PublicNoteState(note: n, loading: false, size: state.size);
-        if (n != null && !n.locked) _countView();
       } catch (_) {
         if (!ref.mounted) return;
         state = state.copyWith(loading: false, error: 'Couldn’t load this note. Check your connection.');

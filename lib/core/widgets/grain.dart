@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/app_theme.dart';
 
@@ -85,7 +86,20 @@ class RuledPainter extends CustomPainter {
 /// graph (squares) or dotted (dot grid). Graph & dotted are NotesGo Pro.
 class PaperPainter extends CustomPainter {
   final String pattern;
-  const PaperPainter({this.pattern = 'ruled'});
+
+  /// A y the ruled lines (and grid / dot rows) pass through, so they can sit
+  /// just under the writing. Null keeps the default spacing from the top.
+  final double? lineY;
+
+  const PaperPainter({this.pattern = 'ruled', this.lineY});
+
+  /// First line at or below the top for a [gap] spaced pattern.
+  double _first(double fallback, double gap) {
+    final y = lineY;
+    if (y == null) return fallback;
+    final r = y % gap;
+    return r < 1 ? r + gap : r;
+  }
 
   static const _line = Color(0x214A4A4A); // rgba(74,74,74,.13)
   static const _margin = Color(0x598B4513); // rgba(139,69,19,.35)
@@ -97,7 +111,7 @@ class PaperPainter extends CustomPainter {
         final p = Paint()
           ..color = const Color(0x1C4A6A8A)
           ..strokeWidth = 1;
-        for (double y = 13.5; y < size.height; y += 14) {
+        for (double y = _first(13.5, 14); y < size.height; y += 14) {
           canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
         }
         for (double x = 13.5; x < size.width; x += 14) {
@@ -106,7 +120,7 @@ class PaperPainter extends CustomPainter {
         break;
       case 'dotted':
         final pts = <Offset>[];
-        for (double y = 14; y < size.height; y += 14) {
+        for (double y = _first(14, 14); y < size.height; y += 14) {
           for (double x = 14; x < size.width; x += 14) {
             pts.add(Offset(x, y));
           }
@@ -126,7 +140,7 @@ class PaperPainter extends CustomPainter {
         final lines = Paint()
           ..color = _line
           ..strokeWidth = 1;
-        for (double y = 27.5; y < size.height; y += 28) {
+        for (double y = _first(27.5, 28); y < size.height; y += 28) {
           canvas.drawLine(Offset(0, y), Offset(size.width, y), lines);
         }
     }
@@ -142,7 +156,53 @@ class PaperPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(PaperPainter old) => old.pattern != pattern;
+  bool shouldRepaint(PaperPainter old) => old.pattern != pattern || old.lineY != lineY;
+}
+
+/// Rounds its child's height up to whole [step]s, so whatever comes after it
+/// starts on a ruled row (the note editor's body text lines up with the
+/// paper's lines however tall the title and chips above it are).
+class SnapToRows extends SingleChildRenderObjectWidget {
+  final double step;
+  const SnapToRows({super.key, required this.step, required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => RenderSnapToRows(step);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderSnapToRows renderObject) => renderObject.step = step;
+}
+
+/// Render object for [SnapToRows].
+class RenderSnapToRows extends RenderProxyBox {
+  RenderSnapToRows(this._step);
+
+  double _step;
+  set step(double v) {
+    if (v == _step) return;
+    _step = v;
+    markNeedsLayout();
+  }
+
+  // The small slack keeps float noise (168.0000001) from adding a whole row.
+  double _snap(double h) => (h / _step - .001).ceil().clamp(0, 1 << 20) * _step;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final s = child?.getDryLayout(constraints.copyWith(minHeight: 0)) ?? constraints.smallest;
+    return constraints.constrain(Size(s.width, _snap(s.height)));
+  }
+
+  @override
+  void performLayout() {
+    final c = child;
+    if (c == null) {
+      size = constraints.smallest;
+      return;
+    }
+    c.layout(constraints.copyWith(minHeight: 0), parentUsesSize: true);
+    size = constraints.constrain(Size(c.size.width, _snap(c.size.height)));
+  }
 }
 
 /// Hand-drawn squiggle underline (rust) under page titles.

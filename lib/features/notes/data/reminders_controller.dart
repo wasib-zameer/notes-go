@@ -105,6 +105,9 @@ class RemindersController with WidgetsBindingObserver {
     _pendingOpen = null;
     if (notes.byId(id) == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => openNote?.call(id));
+    // A tap while the app is open may not be followed by any frame on its
+    // own — ask for one so the note opens right away.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _onState() {
